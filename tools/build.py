@@ -1,5 +1,5 @@
 """Build compact player data for Close Control from the Transfermarkt dataset + hand-written legends."""
-import pandas as pd, numpy as np, re, json, sys, os, unicodedata
+import pandas as pd, numpy as np, re, json, sys, os, unicodedata, math
 from collections import defaultdict, Counter
 
 D, HTML, CJSON, OUT = sys.argv[1:5]
@@ -278,11 +278,33 @@ if os.path.exists(WDJSON):
     print('wikidata: moves this season not in the Transfermarkt snapshot:', len(moved), moved[:25])
 
 # ---------- fame tiers ----------
+# Wikipedia language counts are not equally inflated everywhere: bots have mass-created articles on some
+# countries' internationals (Japan most of all), which pushed hundreds of J-League veterans above real stars.
+# Measure each country's bias on players who have both signals (sitelinks vs market value) and
+# divide it out before sitelinks are used as fame.
+def sitelink_bias():
+    xs, ys, cs = [], [], []
+    for p in players:
+        f = p['hmv'] / 1e6        # market value only: caps are inflated the same way (long-serving national sides)
+        if p['src'] == 'tm' and p.get('sl', 0) >= 10 and f >= 1:
+            xs.append(math.log(f)); ys.append(math.log(p['sl'])); cs.append(p['country'])
+    n = len(xs); mx, my = sum(xs) / n, sum(ys) / n
+    b = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sum((x - mx) ** 2 for x in xs); a = my - b * mx
+    res = defaultdict(list)
+    for x, y, c in zip(xs, ys, cs): res[c].append(y - (a + b * x))
+    out = {}
+    for c, r in res.items():
+        r.sort(); med = r[len(r) // 2]
+        out[c] = max(0.0, med) * len(r) / (len(r) + 25)     # shrink small samples; never boost a country
+    return out
+SLB = sitelink_bias()
+print('sitelink inflation by country (x):', sorted(((c, round(math.exp(v), 2)) for c, v in SLB.items() if v > 0.1), key=lambda x: -x[1]))
 for i, p in enumerate(players):
+    sl = p.get('sl', 0) / math.exp(SLB.get(p['country'], 0.0))
     f = p['hmv'] / 1e6 + p['caps'] * 0.6
     if p['src'] == 'hand' or i in famous_tm: f = max(f, 1000)
-    if p['src'] == 'wd': f = p['sl'] * 2.4               # Wikipedia languages as a fame signal for retired players
-    elif p.get('sl', 0) >= 60: f = max(f, p['sl'] * 2.4)
+    if p['src'] == 'wd': f = sl * 2.4                    # Wikipedia languages as a fame signal for retired players
+    elif sl >= 60: f = max(f, sl * 2.4)
     p['fame'] = f
 order = sorted(range(len(players)), key=lambda i: -players[i]['fame'])
 for rank, i in enumerate(order):
