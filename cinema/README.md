@@ -9,6 +9,7 @@ The penalty scenes of **Deep Cut** are drawn live in 3D: a floodlit stadium, two
 | `body.js`, `heads.js` | The players: a skinned body built from rings, and the photo heads with blinking, mouth and brows. |
 | `world.js` | Stadium, crowd, pitch, goal, net, ball, sky and lights. |
 | `fx.js`, `film.js` | Fire, trails, confetti, titles, the banner, the bus; then glow, lens blur, colour and the ink frames. |
+| `hand.js` | The keeper's golden hand: a smooth mesh worked out when the engine starts, and its light. |
 | `sound.js` | Every sound is synthesised, so there is nothing to download. |
 | `moves.bin` | Motion-capture clips, packed. |
 
@@ -24,7 +25,7 @@ The penalty scenes of **Deep Cut** are drawn live in 3D: a floodlit stadium, two
 | 🔥 Screamer | a burning free kick over the wall | 70 |
 | ☄️ Comet shot | from almost midfield: a spinning leap inside a tornado of fire, a volley in mid-air, up to the clouds and into the top corner | 100 |
 
-Skipping parks a bus in front of the goal. Running out of time ends in a save.
+Skipping parks a bus in front of the goal. Two wrong names, or running out of time, end in a save: the keeper stops the ball with a giant golden hand (`hand.js`).
 
 ## Changing the faces
 
