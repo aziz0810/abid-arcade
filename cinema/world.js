@@ -55,7 +55,7 @@ export class World{
     const city=this.city=new THREE.Mesh(new THREE.PlaneGeometry(1400,1400),cm); city.rotation.x=-Math.PI/2; city.position.set(0,-3.2,52); city.visible=false; this.root.add(city); }
 
   ledTexture(){ const c=document.createElement('canvas'); c.width=1024; c.height=64; const g=c.getContext('2d'), tex=new THREE.CanvasTexture(c); tex.wrapS=tex.wrapT=THREE.RepeatWrapping; tex.minFilter=THREE.LinearMipmapLinearFilter; tex.anisotropy=4;
-    const draw=txt=>{ g.fillStyle='#000'; g.fillRect(0,0,1024,64); g.fillStyle='#fff'; g.textBaseline='middle'; g.textAlign='left'; g.font='900 56px "Big Shoulders Display",Impact,sans-serif'; const one=txt+'   ★   ', w=g.measureText(one).width, n=Math.max(1,Math.round(1024/w)); g.save(); g.scale(1024/(w*n),1); for(let i=0;i<n;i++) g.fillText(one,i*w,35); g.restore(); tex.needsUpdate=true; }; draw('MATCHDAY ARCADE'); return {tex,draw}; }
+    const draw=txt=>{ g.fillStyle='#000'; g.fillRect(0,0,1024,64); g.fillStyle='#fff'; g.textBaseline='middle'; g.textAlign='left'; g.direction=/[\u0600-\u06ff]/.test(txt)?'rtl':'ltr'; g.font='900 56px "Big Shoulders Display","Cairo",Impact,sans-serif'; const one=txt+'   ★   ', w=g.measureText(one).width, n=Math.max(1,Math.round(1024/w)); g.save(); g.scale(1024/(w*n),1); for(let i=0;i<n;i++) g.fillText(one,i*w,35); g.restore(); tex.needsUpdate=true; }; draw('MATCHDAY ARCADE'); return {tex,draw}; }
   say(txt,color){ this.led.draw(txt); if(color) this.U.uLedC.value.set(color); }
 
   crowd(){ const I=[],S=[]; const rows=[]; for(let d=.7;d<14.6;d+=.8) rows.push([d,1.15+d*.4967+.05,0]); for(let d=15.4;d<32.6;d+=.86) rows.push([d,11.4+(d-14.6)*.761+.05,1]);

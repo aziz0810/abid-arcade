@@ -563,6 +563,9 @@ html[dir=rtl] .deg-link span,html[dir=rtl] .deg-gap span{margin-left:0;margin-ri
 .pen3-cap{position:absolute;left:16px;right:16px;display:grid;gap:2px;text-align:center;color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.7)}
 .pen3-cap b{font-family:var(--display);font-weight:900;font-size:clamp(20px,5.4vw,30px);line-height:1.1}
 .pen3-cap span{font-size:14px;color:rgba(226,232,240,.72);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pen3-shade.wide .pen3-cap{display:flex;gap:4px 12px;justify-content:center;align-items:baseline}
+.pen3-shade.wide .pen3-cap b{font-size:24px;white-space:nowrap}
+.pen3-shade.wide .pen3-cap span{-webkit-line-clamp:1}
 .pen3-ff{position:absolute;left:0;right:0;text-align:center;direction:ltr;font-size:17px;letter-spacing:.1em;color:#fff;opacity:.32;transition:opacity .2s,transform .2s}
 .pen3-ff.on{opacity:1;transform:scale(1.35)}
 .pen3-load{position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(90% 70% at 50% 110%,#14532d 0,#0b1a2e 55%,#050816)}

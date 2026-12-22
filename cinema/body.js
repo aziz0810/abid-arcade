@@ -14,10 +14,10 @@ export const PART={skin:0,shirt:1,trim:2,shorts:3,socks:4,boots:5,glove:6,hair:7
 function builder(){
   const pos=[],uv=[],part=[],si=[],sw=[],idx=[];
   const vert=(p,u,v,pt,w)=>{ pos.push(p[0],p[1],p[2]); uv.push(u,v); part.push(pt); const s=w.slice().sort((a,b)=>b[1]-a[1]).slice(0,4), t=s.reduce((a,b)=>a+b[1],0); for(let i=0;i<4;i++){ si.push(s[i]?s[i][0]:0); sw.push(s[i]?s[i][1]/t:0); } return pos.length/3-1; };
-  /* rings: {c, r:[a,b], w:[[bone,weight]], v, e} ; U,V span the ring plane */
+  /* rings: {c, r:[a,b], w:[[bone,weight]] or a function of the place on the ring, v, e} ; U,V span the ring plane */
   function tube(rings,seg,pt,U,Vv,o={}){
     const rows=rings.map((g,k)=>{ const row=[]; for(let i=0;i<=seg;i++){ const a=i/seg*Math.PI*2, ex=g.e||1, ca=Math.cos(a), sa=Math.sin(a), x=Math.sign(ca)*Math.pow(Math.abs(ca),ex)*g.r[0], y=Math.sign(sa)*Math.pow(Math.abs(sa),ex)*g.r[1]*(g.flat&&sa<0?g.flat:1);
-        row.push(vert([g.c[0]+U[0]*x+Vv[0]*y,g.c[1]+U[1]*x+Vv[1]*y,g.c[2]+U[2]*x+Vv[2]*y],o.uv?1-i/seg:-1,g.v!=null?g.v:k/(rings.length-1),g.p!=null?g.p:pt,g.w)); } return row; });
+        row.push(vert([g.c[0]+U[0]*x+Vv[0]*y,g.c[1]+U[1]*x+Vv[1]*y,g.c[2]+U[2]*x+Vv[2]*y],o.uv?1-i/seg:-1,g.v!=null?g.v:k/(rings.length-1),g.p!=null?g.p:pt,typeof g.w==='function'?g.w(x,y):g.w)); } return row; });
     const n=new V(), a=new V(), b=new V(), c=new V(), P=(t,i)=>t.fromArray(pos,i*3); const mk=Math.max(0,(rows.length>>1)-1); P(a,rows[mk][0]); P(b,rows[mk][1]); P(c,rows[mk+1][0]); n.crossVectors(b.clone().sub(a),c.clone().sub(a)); const out=a.clone().sub(new V(...rings[mk].c)); const flip=n.dot(out)<0;
     for(let k=0;k<rows.length-1;k++) for(let i=0;i<seg;i++){ const A=rows[k][i],B_=rows[k][i+1],C=rows[k+1][i],E=rows[k+1][i+1]; flip?idx.push(B_,A,C,B_,C,E):idx.push(A,B_,C,B_,E,C); }
     for(const [end,row] of [[0,rows[0]],[1,rows[rows.length-1]]]) if(o.cap&&o.cap[end]){ const g=rings[end?rings.length-1:0], m=vert(g.c,-1,g.v!=null?g.v:end,g.p!=null?g.p:pt,g.w); for(let i=0;i<seg;i++) (flip!==!!end)?idx.push(m,row[i],row[i+1]):idx.push(m,row[i+1],row[i]); }
@@ -34,8 +34,9 @@ const mixW=(a,b,t)=>t<=0?[[a,1]]:t>=1?[[b,1]]:[[a,1-t],[b,t]];
 function bodyGeometry(withHead,gloves,q){
   const b=builder(), X=[1,0,0], Y=[0,1,0], Z=[0,0,1], sg=q?14:10;
   // shirt
-  const T=[[.815,.180,.134],[.83,.181,.135],[.90,.170,.125],[.99,.153,.111],[1.09,.152,.108],[1.19,.164,.115],[1.29,.178,.121],[1.36,.190,.120],[1.405,.196,.110],[1.437,.172,.098],[1.465,.124,.086],[1.492,.082,.073],[1.508,.069,.066]];
-  b.tube([{c:[0,.83,0],r:[.12,.09],w:[[PELVIS,1]],v:0}].concat(T.map(([y,rx,rz])=>({c:[0,y,y>1.4?-.018*(y-1.4)/.09:.006*Math.sin((y-.85)*5)],r:[rx,rz],e:.88,v:(y-.815)/.693,w:y<.98?[[PELVIS,1]]:y<1.12?mixW(PELVIS,SPINE,(y-.96)/.12):y<1.28?mixW(SPINE,CHEST,(y-1.1)/.16):[[CHEST,1]]}))).concat([{c:[0,1.514,-.02],r:[.060,.058],p:PART.trim,w:[[CHEST,1]],v:1}]),q?20:14,PART.shirt,X,Z,{uv:1});
+  const T=[[.800,.192,.146],[.83,.188,.142],[.90,.172,.127],[.99,.153,.111],[1.09,.152,.108],[1.19,.164,.115],[1.29,.178,.121],[1.36,.190,.120],[1.405,.196,.110],[1.437,.172,.098],[1.465,.124,.086],[1.492,.082,.073],[1.508,.069,.066]];
+  const hem=y=>(x)=>{ const k=Math.max(0,Math.min(1,(Math.abs(x)-.03)/.11)), a=k*k*(3-2*k)*Math.max(0,Math.min(.68,(.95-y)*4.6)); return a>.01?[[PELVIS,1-a],[x>0?THL:THR,a]]:[[PELVIS,1]]; };      // the hem follows the legs, so the shorts stay under it
+  b.tube([{c:[0,.83,0],r:[.12,.09],w:[[PELVIS,1]],v:0}].concat(T.map(([y,rx,rz])=>({c:[0,y,y>1.4?-.018*(y-1.4)/.09:.006*Math.sin((y-.85)*5)],r:[rx,rz],e:.88,v:Math.max(0,(y-.815)/.693),w:y<.94?hem(y):y<.98?[[PELVIS,1]]:y<1.12?mixW(PELVIS,SPINE,(y-.96)/.12):y<1.28?mixW(SPINE,CHEST,(y-1.1)/.16):[[CHEST,1]]}))).concat([{c:[0,1.514,-.02],r:[.060,.058],p:PART.trim,w:[[CHEST,1]],v:1}]),q?20:14,PART.shirt,X,Z,{uv:1});
   // neck
   b.tube([{c:[0,1.45,-.02],r:[.064,.064],w:[[CHEST,1]]},{c:[0,1.50,-.014],r:[.062,.062],w:[[CHEST,.5],[NECK,.5]]},{c:[0,1.55,-.006],r:[.060,.062],w:[[NECK,1]]},{c:[0,1.63,-.002],r:[.058,.062],w:[[NECK,.3],[HEAD,.7]]}],sg,PART.skin,X,Z);
   // shorts

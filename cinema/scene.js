@@ -77,7 +77,7 @@ export class Stage{
   ripple(p,k=.05,sp=1.5,dk=.10){ const n=this.ndc(p), U=this.film.U, s=(this.rp=!this.rp)?U.uShock.value:U.uShock2.value; s.set(n.x*.5+.5,n.y*.5+.5,.01,k); s.sp=sp; s.dk=dk; }
   flash(a,c='#ffffff',k=3.2){ const q=new THREE.Color(c), f=this.film.U.uFlash.value; f.set(q.r,q.g,q.b,Math.max(f.w,a)); this.flashK=k; }
   zoomBlur(p,a){ const U=this.film.U.uZoom.value; if(!p||a<.003){ U.z=0; return; } const n=this.ndc(p); U.set(clamp(n.x*.5+.5,-.2,1.2),clamp(n.y*.5+.5,-.2,1.2),a); }
-  size(w,h,scale){ this.asp=w/h; this.film.size(w,h,scale); }
+  size(w,h,scale){ this.asp=this.C.aspect=w/h; this.film.size(w,h,scale); }
   render(){ const sh=this.W.key.shadow, n=this.busy?(this.trim?3:1):2; this.fc=(this.fc||0)+1; sh.autoUpdate=false; sh.needsUpdate=this.dirty!==false||this.fc%n===0; this.dirty=false; this.W.blobStart(); if(!this.high){ const B=this.ball; if(B.mode!=='held') this.W.blob(B.p.x,B.p.z,.30,.30,Math.max(0,B.p.y-BR)*1.2); for(const p of [this.A,this.K,...this.men]) if(p.group.visible){ const j=p.joint, h=Math.max(0,p.pose.p.y-.95); this.W.blob(j.anL.x,j.anL.z,.42,.42,Math.max(0,j.anL.y-.09)*2); this.W.blob(j.anR.x,j.anR.z,.42,.42,Math.max(0,j.anR.y-.09)*2); this.W.blob(p.pose.p.x,p.pose.p.z,.95,.80,h+Math.max(0,.4-p.pose.p.y)*-1); } }
     this.film.render(this.views||[{scene:this.scene,camera:this.C}]); }
 

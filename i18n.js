@@ -186,7 +186,7 @@ const P={
  fr:[
   [/^(.+) steps up…$/,n=>`${n} s'avance…`],[/^Prompt (\d+) of (\d+)$/,(a,b)=>`Question ${a} sur ${b}`],[/^(\d+) players fit$/,n=>`${n} joueurs possibles`],
   [/^(\S+) (Easy goal|Woodwork|Panenka|Screamer|Comet shot)$/,(e,n)=>`${e} ${({"Easy goal":"But facile",Woodwork:"Montant rentrant",Panenka:"Panenka",Screamer:"Missile","Comet shot":"Tir comète"})[n]}`],
-  [/^(\S+) (.+) · played in (.+)$/,(f,n,l)=>`${f} ${cty(n)} · a joué en ${lg(l)}`],[/^(\S+) (.+) · played for (.+)$/,(f,n,c)=>`${f} ${cty(n)} · passé par ${c}`],
+  [/^(\S+) (.+) · played in (.+)$/,(f,n,l)=>`${f} ${cty(n)} · a joué en ${lg(l)}`],[/^(?!Won )(\S+) (.+) · played for (.+)$/,(f,n,c)=>`${f} ${cty(n)} · passé par ${c}`],
   [/^(\S+) (.+) · a (goalkeeper|defender|midfielder|forward)$/,(f,n,p)=>`${f} ${cty(n)} · ${({goalkeeper:"un gardien",defender:"un défenseur",midfielder:"un milieu",forward:"un attaquant"})[p]}`],
   [/^A (goalkeeper|defender|midfielder|forward) who played for (.+)$/,(p,c)=>`${({goalkeeper:"Un gardien",defender:"Un défenseur",midfielder:"Un milieu",forward:"Un attaquant"})[p]} passé par ${c}`],
   [/^Won the Champions League · played for (.+)$/,c=>`A gagné la Ligue des champions · passé par ${c}`],[/^Played for (.+) in the (\d{4})s$/,(c,d)=>`A joué pour ${c} dans les années ${d}`],
@@ -359,7 +359,7 @@ const P={
  ar:[
   [/^(.+) steps up…$/,n=>`${n} يتقدم…`],[/^Prompt (\d+) of (\d+)$/,(a,b)=>`السؤال ${a} من ${b}`],[/^(\d+) players fit$/,n=>`${n} لاعباً يطابقون`],
   [/^(\S+) (Easy goal|Woodwork|Panenka|Screamer|Comet shot)$/,(e,n)=>`${e} ${({"Easy goal":"هدف سهل",Woodwork:"من القائم",Panenka:"بانينكا",Screamer:"صاروخية","Comet shot":"تسديدة المذنّب"})[n]}`],
-  [/^(\S+) (.+) · played in (.+)$/,(f,n,l)=>`${f} ${cty(n)} · لعب في ${lg(l)}`],[/^(\S+) (.+) · played for (.+)$/,(f,n,c)=>`${f} ${cty(n)} · لعب لـ${c}`],
+  [/^(\S+) (.+) · played in (.+)$/,(f,n,l)=>`${f} ${cty(n)} · لعب في ${lg(l)}`],[/^(?!Won )(\S+) (.+) · played for (.+)$/,(f,n,c)=>`${f} ${cty(n)} · لعب لـ${c}`],
   [/^(\S+) (.+) · a (goalkeeper|defender|midfielder|forward)$/,(f,n,p)=>`${f} ${cty(n)} · ${({goalkeeper:"حارس مرمى",defender:"مدافع",midfielder:"لاعب وسط",forward:"مهاجم"})[p]}`],
   [/^A (goalkeeper|defender|midfielder|forward) who played for (.+)$/,(p,c)=>`${({goalkeeper:"حارس مرمى",defender:"مدافع",midfielder:"لاعب وسط",forward:"مهاجم"})[p]} لعب لـ${c}`],
   [/^Won the Champions League · played for (.+)$/,c=>`فاز بدوري الأبطال · لعب لـ${c}`],[/^Played for (.+) in the (\d{4})s$/,(c,d)=>`لعب لـ${c} في عقد ${d}`],
