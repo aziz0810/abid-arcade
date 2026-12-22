@@ -14,6 +14,7 @@ Free football games, built on 10,294 real players, in English, French and Arabic
 
 | **Starting XI** | A real line-up from a famous match (360 of them: Champions League knockouts, cup finals, World Cups) appears as 11 shirts on a pitch. Name the players to turn the shirts over. Solo against the clock, or online where the room fills one pitch together. |
 | **Six Degrees** | Link two players through teammates (same club, same season), e.g. Lewandowski → Kaladze in two moves. Undo and hints in solo; the shortest possible chain is shown at the end. Online it's a race on the same puzzle. |
+| **Deep Cut** | Seven prompts ("Played for Milan and Chelsea"), 25 seconds each. Name anyone who fits: the less famous your answer, the better the goal, from an easy penalty to a Comet shot. Every answer plays out as a 3D film ([how it works](cinema/README.md)). Daily, unlimited or online. |
 | **Team Combo** (online) | Players pick clubs; the combo has 1 club per player, or 1–4 clubs set by the host. Then everyone names one player. You score 1 point per combo club he played for, and double if he played for all of them. The results show who would have scored full marks. |
 | **Who Am I?** | Clues about a mystery footballer appear one by one. Name them earlier for more points. Solo or online. |
 | **Career Path** | A career appears club by club, oldest first ("2009–13 · Real Madrid"). Name the player before the last club shows. Solo or online. |
