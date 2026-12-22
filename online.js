@@ -3554,7 +3554,7 @@ ENG.deepcut={
       const uniq=!!(r&&many&&cnt[a.id]===1), pts=r?(r.pts+(uniq?20:0))*(a.x?2:1):0;
       res[u]={id:r?+a.id:null,t:r?r.tier:null,p:pts,u:uniq?1:0,x:a&&a.x?1:0}; if(pts) g.scores[u]=(g.scores[u]||0)+pts; });
     g.res=g.res||{}; g.res["r"+g.round]=res; g.phase="results";
-    const show=Math.max(...Object.values(res).map(r=>r.t==null?8:[6.5,9,10,11.5,19.5][r.t]),8); g.nextAt=now()+Math.round(show+12)*1000; await setGame(g);      // the longest shot anyone is watching, then time to read
+    const show=Math.max(...Object.values(res).map(r=>r.t==null?8:[6.5,9,10,11.5,22][r.t]),8); g.nextAt=now()+Math.round(show+12)*1000; await setGame(g);      // the longest shot anyone is watching, then time to read
     const best=Object.keys(res).filter(u=>res[u].t!=null).sort((a,b)=>res[b].t-res[a].t)[0];
     if(best&&res[best].t>=3) sys(`${DC.TIERS[res[best].t][1]} ${DC.TIERS[res[best].t][0]} from ${pname(best)}: ${PLAYERS[res[best].id].base}`); },
   async next(){ const g=clone(S.game); if(g.phase!=="results") return;

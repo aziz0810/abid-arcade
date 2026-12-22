@@ -22,7 +22,7 @@ The penalty scenes of **Deep Cut** are drawn live in 3D: a floodlit stadium, two
 | 🟢 Woodwork | in off the post or the bar | 25 |
 | 🔵 Panenka | chipped down the middle | 45 |
 | 🔥 Screamer | a burning free kick over the wall | 70 |
-| ☄️ Comet shot | from almost midfield, up to the clouds and into the top corner | 100 |
+| ☄️ Comet shot | from almost midfield: a spinning leap inside a tornado of fire, a volley in mid-air, up to the clouds and into the top corner | 100 |
 
 Skipping parks a bus in front of the goal. Running out of time ends in a save.
 
@@ -35,9 +35,10 @@ pip install numpy scipy opencv-python-headless mediapipe
 mkdir -p model      # put face_landmarker.task and selfie_multiclass.tflite here (MediaPipe's model pages)
 python tools/film/landmarks.py <folder with 1.webp … 4.webp>
 python tools/film/heads.py <same folder>
+python tools/film/cutout.py <same folder> 1 2 3 4
 ```
 
-`GLASS` in `heads.py` lists the portraits with glasses. Taking someone out means deleting their two pictures and their entry in `heads.json`, and changing the lists of four in `scene.js`, `index.js` and `online.js`.
+To change only one person, add their number: `landmarks.py <folder> 1`, `heads.py <folder> 1`, `cutout.py <folder> 1`. `GLASS` in `heads.py` lists the portraits with glasses. Taking someone out means deleting their two pictures and their entry in `heads.json`, and changing the lists of four in `scene.js`, `index.js` and `online.js`.
 
 ## Changing the movements
 
