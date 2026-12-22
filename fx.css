@@ -520,3 +520,64 @@ html[dir=rtl] .deg-link span,html[dir=rtl] .deg-gap span{margin-left:0;margin-ri
 .combo-recap{margin-top:12px;display:grid;gap:8px}
 .combo-recap .combo-clubs>.combo-club{animation:none}
 .ol-tourwait{margin:6px 0 0;font-weight:600}
+
+/* Deep Cut: rarity tiers */
+.dc-tier{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;font-weight:700;font-size:13px;letter-spacing:.02em;white-space:nowrap;border:1px solid transparent}
+.dc-tier b{font-weight:800;opacity:.8}
+.dc-tier.t0{background:var(--sunk);color:var(--muted);border-color:var(--line)}
+.dc-tier.t1{background:color-mix(in srgb,#22c55e 16%,var(--surface));color:color-mix(in srgb,#15803d 80%,var(--ink))}
+.dc-tier.t2{background:color-mix(in srgb,#3b82f6 16%,var(--surface));color:color-mix(in srgb,#1d4ed8 80%,var(--ink))}
+.dc-tier.t3{background:color-mix(in srgb,#a855f7 18%,var(--surface));color:color-mix(in srgb,#7e22ce 80%,var(--ink))}
+.dc-tier.t4{background:linear-gradient(135deg,#22d3ee,#a855f7);color:#fff;box-shadow:0 2px 10px color-mix(in srgb,#a855f7 40%,transparent)}
+.dc-tier.miss{background:color-mix(in srgb,#ef4444 12%,var(--surface));color:color-mix(in srgb,#b91c1c 80%,var(--ink))}
+.dc-ladder{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 14px}
+.dc-hud{display:flex;justify-content:space-between;align-items:center;font-weight:600;color:var(--muted);margin-bottom:8px}
+.dc-hud b{color:var(--ink);font-size:20px}
+.dc-card{display:grid;gap:6px;padding:18px;border-radius:18px;background:var(--surface);border:1px solid var(--line);box-shadow:0 6px 24px rgba(0,0,0,.06);margin-bottom:10px}
+.dc-card .dc-n{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:700}
+.dc-card .dc-q{font-family:"Big Shoulders Display",sans-serif;font-size:30px;line-height:1.05;text-transform:uppercase}
+.dc-card small{color:var(--muted);font-weight:600}
+.dc-reveal{display:grid;gap:4px;margin-top:10px}
+.combo-pl.me{outline:2px solid var(--accent,#16a34a)}
+.dc-total{display:flex;align-items:baseline;gap:10px;margin:4px 0}
+.dc-total b{font-family:"Big Shoulders Display",sans-serif;font-size:64px;line-height:1}
+.dc-total span{color:var(--muted);font-weight:600}
+.dc-strip{display:flex;gap:6px;font-size:28px;margin:6px 0 14px}
+.dc-strip.sm{display:inline-flex;font-size:14px;gap:2px;margin:0 0 0 6px;vertical-align:middle}
+.dc-sum{display:grid;gap:8px;margin-bottom:12px}
+.dc-row{display:grid;grid-template-columns:1fr auto;gap:4px 10px;padding:10px 12px;border-radius:12px;background:var(--surface);border:1px solid var(--line)}
+.dc-row .dc-q{grid-column:1/-1;font-weight:600;color:var(--muted);font-size:14px}
+.dc-row .pts{align-self:center}
+
+/* Deep Cut: every answer is a penalty */
+.dc-shot{position:relative;height:170px;margin:8px 0;border-radius:16px;overflow:hidden;background:linear-gradient(#2f7d3b 0 0) bottom/100% 30% no-repeat,linear-gradient(180deg,#0f3d22,#1f6b33);isolation:isolate}
+.dc-shot .goal{position:absolute;left:15%;right:15%;top:10%;height:58%;border:5px solid #fff;border-bottom:0;border-radius:4px 4px 0 0}
+.dc-shot .net{position:absolute;inset:0;background:repeating-linear-gradient(90deg,rgba(255,255,255,.22) 0 1px,transparent 1px 12px),repeating-linear-gradient(0deg,rgba(255,255,255,.22) 0 1px,transparent 1px 12px);transform-origin:50% 0}
+.dc-shot .keeper{position:absolute;left:50%;top:38%;width:18px;height:40px;margin-left:-9px;border-radius:8px;background:#f59e0b;box-shadow:0 0 0 2px rgba(0,0,0,.15);animation:dc-dive calc(var(--d) + .15s) ease-out .25s both}
+.dc-shot .keeper i{position:absolute;left:50%;top:-14px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#fcd9b6}
+.dc-shot .keeper::before,.dc-shot .keeper::after{content:"";position:absolute;top:6px;width:9px;height:9px;border-radius:50%;background:#fff}
+.dc-shot .keeper::before{left:-9px}.dc-shot .keeper::after{right:-9px}
+.dc-shot .ball{position:absolute;left:50%;top:86%;font-size:22px;line-height:1;transform:translate(-50%,-50%);animation:dc-ball var(--d) cubic-bezier(.2,.7,.3,1) .25s both;z-index:2}
+.dc-shot.chip .ball{animation-name:dc-chip;animation-timing-function:ease-in-out}
+.dc-shot.t3 .ball{filter:drop-shadow(-14px 10px 0 rgba(255,255,255,.35)) drop-shadow(-26px 18px 0 rgba(255,255,255,.18))}
+.dc-shot.t3 .net,.dc-shot.t4 .net,.dc-shot.t2 .net{animation:dc-net .5s ease-out calc(var(--d) + .2s) both}
+.dc-shot.t3{animation:dc-shake .35s ease calc(var(--d) + .25s)}
+.dc-shot.saved .keeper{animation:dc-catch .5s ease-out .5s both}
+.dc-shot.saved .ball{animation-name:dc-held}
+.dc-shot .bus{position:absolute;top:30%;left:50%;font-size:64px;line-height:1;transform:translateX(-50%);animation:dc-bus .5s cubic-bezier(.3,1.4,.5,1) both;z-index:3}
+.dc-shot.bus .ball{animation:dc-bounce 1s ease-out .5s both}
+.dc-shot .call{position:absolute;left:0;right:0;bottom:8px;text-align:center;font-family:"Big Shoulders Display",sans-serif;font-size:30px;text-transform:uppercase;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.35);letter-spacing:.03em;animation:dc-call .45s cubic-bezier(.3,1.6,.5,1) calc(var(--d) + .3s) both;z-index:4}
+.dc-shot.t4 .call{background:linear-gradient(90deg,#67e8f9,#e9d5ff,#67e8f9);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;font-size:36px}
+.dc-shot.saved .call,.dc-shot.bus .call{color:#fecaca}
+@keyframes dc-ball{to{left:var(--x);top:var(--y);font-size:16px}}
+@keyframes dc-chip{50%{left:50%;top:2%;font-size:18px}to{left:var(--x);top:var(--y);font-size:16px}}
+@keyframes dc-held{to{left:50%;top:44%;font-size:14px}}
+@keyframes dc-dive{to{transform:translateX(calc(var(--k) * 95px)) rotate(calc(var(--k) * 75deg))}}
+@keyframes dc-catch{50%{transform:scale(1.25)}to{transform:scale(1.1)}}
+@keyframes dc-net{40%{transform:scale(1.06,1.1)}to{transform:none}}
+@keyframes dc-shake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+@keyframes dc-bus{from{transform:translateX(160%)}to{transform:translateX(-50%)}}
+@keyframes dc-bounce{40%{left:50%;top:52%}to{left:30%;top:95%}}
+@keyframes dc-call{from{transform:scale(.3);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.dc-shot *,.dc-shot{animation-duration:.01s!important;animation-delay:0s!important}}
+html[data-eco="1"] .dc-shot *,html[data-eco="1"] .dc-shot{animation-duration:.01s!important;animation-delay:0s!important}

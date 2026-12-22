@@ -197,6 +197,8 @@ const GAMES={
     set:{size:[["all","1 club per player"],[1,"1 club"],[2,"2 clubs"],[3,"3 clubs"],[4,"4 clubs"]],rounds:[[3,"3 rounds"],[5,"5 rounds"],[8,"8 rounds"]],secs:[[30,"30s to answer"],[45,"45s"],[60,"60s"]]},def:{size:"all",rounds:5,secs:45}},
   xi:{name:"Starting XI",icon:"XI",blurb:"A famous line-up appears as 11 shirts on a pitch. Fill it together: first to name a player gets the point.",
     set:{rounds:[[1,"1 match"],[3,"3 matches"],[5,"5 matches"]],secs:[[90,"90s"],[150,"2½ min"],[240,"4 min"]],pool:[["top","Biggest nights"],["all","All matches"]]},def:{rounds:3,secs:150,pool:"top"}},
+  deepcut:{name:"Deep Cut",icon:"💎",blurb:"Same prompt for everyone: name a player who fits. The rarer your pick, the more it scores. Say one nobody else did for a bonus.",
+    set:{level:[["classic","Classic"],["niche","Niche"]],rounds:[[5,"5 prompts"],[7,"7 prompts"],[10,"10 prompts"]],secs:[[20,"20s"],[25,"25s"],[40,"40s"]]},def:{level:"classic",rounds:7,secs:25}},
   degrees:{name:"Six Degrees",icon:"🔗",blurb:"Link two players through teammates. Shortest chain first wins.",
     set:{level:[["stars","⭐ Stars only"],["known","Well known"],["any","Any player"]],links:[[2,"Easy · 2 links"],[3,"Medium · 3"],[4,"Hard · 4"]],rounds:[[3,"3 rounds"],[5,"5 rounds"]],secs:[[90,"90s"],[150,"2½ min"],[240,"4 min"]]},def:{level:"stars",links:3,rounds:3,secs:150}},
   linkup:{name:"Link Up",icon:"▮▮▮",blurb:"The football card game. Private hands, CPUs can fill seats.",
@@ -484,7 +486,7 @@ function renderStage(){
 function skel(st,key,html){ if(st.dataset.key!==key){ st.dataset.key=key; st.innerHTML=html; return true; } return false; }
 
 const LBL={mode:"Mode",secs:"Time",cpus:"Computer players",level:"Difficulty",era:"Era",hand:"Cards each",rounds:"Rounds",scoring:"Scoring",theme:"Theme"};
-const LBL_GAME={close:{secs:"Time per turn (team mode)",level:"Secret player from"},linkup:{level:"CPU strength"},whoami:{secs:"Clue speed",level:"Mystery player from"},career:{secs:"Club speed",level:"Mystery player from"},worldcup:{secs:"Match length"},combo:{size:"Clubs in the combo",secs:"Answer time"},xi:{rounds:"Matches",pool:"Line-ups from"},degrees:{links:"Distance",level:"Players"}};
+const LBL_GAME={close:{secs:"Time per turn (team mode)",level:"Secret player from"},linkup:{level:"CPU strength"},whoami:{secs:"Clue speed",level:"Mystery player from"},career:{secs:"Club speed",level:"Mystery player from"},worldcup:{secs:"Match length"},combo:{size:"Clubs in the combo",secs:"Answer time"},xi:{rounds:"Matches",pool:"Line-ups from"},degrees:{links:"Distance",level:"Players"},deepcut:{level:"Prompts",rounds:"Prompts per game",secs:"Answer time"}};
 const setLabel=(game,k)=>(LBL_GAME[game]&&LBL_GAME[game][k])||LBL[k]||k;
 function renderLobby(st){
   const m=S.meta, g=GAMES[m.game], host=S.host;
@@ -1480,7 +1482,7 @@ function ranking(g){
   const sc=o=>Object.keys(o||{}).filter(u=>o[u]>0).sort((a,b)=>o[b]-o[a]);
   switch(g.kind){
     case "thirty": case "letters": case "whoami": case "career": return sc(g.scores);
-    case "combo": case "xi": case "degrees": return sc(g.scores);
+    case "combo": case "xi": case "degrees": case "deepcut": return sc(g.scores);
     case "worldcup": return ENG.worldcup.order(g).filter(u=>((g.goals||{})[u]||0)>0||((g.reach||{})[u]||0)>0);
     case "chain": return [g.winner,...arr(g.outOrder).slice().reverse()].filter(Boolean).filter((u,i,a)=>a.indexOf(u)===i);
     case "linkup": { const c=g.counts||{}; return g.seats.filter(s=>!s.cpu).map(s=>s.id).sort((a,b)=>a===g.winner?-1:b===g.winner?1:(c[a]||0)-(c[b]||0)); }
@@ -2908,7 +2910,254 @@ ENG.degrees={
     else if(t<=g.endsAt){ if(cnt.textContent){ cnt.textContent=""; SFX.play("go"); } if(inp&&inp.disabled&&!(ans[S.uid]&&ans[S.uid].done)){ inp.disabled=false; inp.focus(); } } }
 };
 
-window.ARC_DEBUG={XI,XISolo,DEG,DegSolo};  // for tests
+
+/* ================= Deep Cut =================
+   7 prompts, 25 seconds each: name one player who fits. Every player who fits is ranked by fame,
+   and the further down that list your answer is, the more it scores. */
+const DC=(()=>{
+  const TIERS=[["Tap-in","⚪",10],["Header","🟢",25],["Volley","🔵",45],["Screamer","🟣",70],["Panenka","💎",100]];
+  /* every answer is a penalty: where the ball goes and where the keeper dives depend on how rare it was */
+  const SHOT=[{x:36,y:64,d:.9,k:1,txt:"Tap-in!"},{x:66,y:40,d:.7,k:-1,txt:"Header!"},{x:28,y:34,d:.45,k:1,txt:"Volley!"},{x:83,y:17,d:.32,k:-1,txt:"Screamer!"},{x:50,y:42,d:1.3,k:1,txt:"Panenka!",chip:1}];
+  function shot(t,how){   // t: tier, or null with how "saved" | "bus"
+    const sv=t==null, bus=sv&&how==="bus", S2=sv?{x:50,y:44,d:.6,k:0,txt:bus?"Parked the bus":"Saved!"}:SHOT[t];
+    const cls=sv?(bus?"bus":"saved"):"t"+t+(S2.chip?" chip":"");
+    return `<div class="dc-shot ${cls}" style="--x:${S2.x}%;--y:${S2.y}%;--d:${S2.d}s;--k:${S2.k}" aria-hidden="true">
+      <div class="goal"><i class="net"></i></div><div class="keeper"><i></i></div>${bus?`<div class="bus">🚌</div>`:""}<div class="ball">⚽</div>
+      <b class="call">${S2.txt}</b></div>`; }
+  const CUTS=[.12,.35,.6,.85];
+  const GROUP={Goalkeeper:["GK"],Defender:["CB","FB"],Midfielder:["DM","CM","AM"],Forward:["W","ST"]};
+  const LOWER={Goalkeeper:"goalkeeper",Defender:"defender",Midfielder:"midfielder",Forward:"forward"};
+  function rng(seed){ let h=1779033703^String(seed).length; for(const ch of String(seed)){ h=Math.imul(h^ch.charCodeAt(0),3432918353); h=h<<13|h>>>19; }
+    let a=h>>>0; return ()=>{ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+  const stintsOf=id=>{ const f=RAWD.players[id][5], out=[]; for(let i=0;i<f.length;i+=3) out.push([f[i],f[i+1],f[i+2]]); return out; };
+  const inDecade=(id,c,d)=>stintsOf(id).some(([cl,a,b])=>cl===c&&a&&b&&a<=d+9&&b>=d);
+  const nm=k=>COUNTRIES[k].flag+" "+COUNTRIES[k].name;
+  // a prompt is a small array so every device in a room can rebuild it
+  function make(s){
+    const [t,a,b]=s; let title, pred, sub="";
+    if(t==="c"){ title=`Played for ${CLUBS[a].name}`; pred=p=>p.clubs.has(a); }
+    else if(t==="cc"){ title=`Played for ${CLUBS[a].name} and ${CLUBS[b].name}`; pred=p=>p.clubs.has(a)&&p.clubs.has(b); }
+    else if(t==="nl"){ title=`${nm(a)} · played in ${leagueName(b)}`; pred=p=>p.k===a&&p.leagues.has(b); }
+    else if(t==="nc"){ title=`${nm(a)} · played for ${CLUBS[b].name}`; pred=p=>p.k===a&&p.clubs.has(b); }
+    else if(t==="co"){ title=`Played under ${COACHES[a]}`; pred=p=>p.coaches.has(a); }
+    else if(t==="pc"){ title=`A ${LOWER[a]} who played for ${CLUBS[b].name}`; pred=p=>GROUP[a].includes(p.pos)&&p.clubs.has(b); }
+    else if(t==="uc"){ title=`Won the Champions League · played for ${CLUBS[a].name}`; pred=p=>p.ucl>0&&p.clubs.has(a); }
+    else if(t==="dc"){ title=`Played for ${CLUBS[a].name} in the ${b}s`; pred=p=>inDecade(p.id,a,b); }
+    else if(t==="np"){ title=`${nm(a)} · a ${LOWER[b]}`; pred=p=>p.k===a&&GROUP[b].includes(p.pos); }
+    else if(t==="xi"){ const x=(EX.xi||[])[a]||[]; const set=new Set((x[7]||[]).map(r=>r[0]).filter(i=>i>=0));
+      title=`Started for ${x[1]}: ${x[0]}`; sub=`${x[2]} · ${x[3]} · ${String(x[4]).slice(0,4)}`; pred=p=>set.has(p.id); }
+    const ids=PLAYERS.filter(pred).map(p=>p.id);       // PLAYERS is in fame order, so ids are too
+    return {spec:s,title,sub,pred,ids,known:ids.filter(i=>PLAYERS[i].tier<=1).length};
+  }
+  const cache=new Map(); const get=s=>{ const k=s.join(","); if(!cache.has(k)) cache.set(k,make(s)); return cache.get(k); };
+  function prompts(n,level,seed){
+    const R=rng(seed), one=a=>a[Math.floor(R()*a.length)], niche=level==="niche";
+    const byFame=CLUBS.map((c,i)=>i).sort((x,y)=>clubFame[y]-clubFame[x]);
+    const clubs=niche?byFame.slice(12,90):BIG_CLUBS.slice(0,30), clubs2=niche?byFame.slice(0,90):BIG_CLUBS;
+    const decs=niche?[1970,1980,1990,2000,2010]:[1990,2000,2010,2020];
+    const types=niche?["cc","nc","co","dc","xi","xi","pc","nl","np","dc"]:["c","cc","nl","nc","co","pc","dc","uc","np","cc"];
+    const order=types.map(t=>[R(),t]).sort((x,y)=>x[0]-y[0]).map(x=>x[1]);
+    const out=[], seen=new Set(); let i=0, guard=0;
+    while(out.length<n&&guard++<4000){
+      const t=order[i%order.length]; let s;
+      if(t==="c") s=["c",one(clubs)];
+      else if(t==="cc"){ const a=one(clubs2), b=one(clubs2); if(a===b) continue; s=["cc",Math.min(a,b),Math.max(a,b)]; }
+      else if(t==="nl"){ const k=one(BIG_NATS), l=one(BIG_LEAGUES); if(k===l) continue; s=["nl",k,l]; }
+      else if(t==="nc") s=["nc",one(BIG_NATS),one(clubs2)];
+      else if(t==="co") s=["co",one(BIG_COACHES)];
+      else if(t==="pc") s=["pc",one(["Goalkeeper","Defender","Midfielder","Forward"]),one(clubs)];
+      else if(t==="uc") s=["uc",one(BIG_CLUBS.slice(0,20))];
+      else if(t==="dc") s=["dc",one(clubs),one(decs)];
+      else if(t==="np") s=["np",one(BIG_NATS),one(["Goalkeeper","Defender","Midfielder","Forward"])];
+      else if(t==="xi"){ const L=(EX.xi||[]).length; if(!L) { i++; continue; } s=["xi",Math.floor(R()*L)]; }
+      const key=s.join(","); if(seen.has(key)) continue;
+      const P=get(s), ok=t==="xi"?P.ids.length>=9:(niche?P.known>=5&&P.ids.length<=500:P.known>=10&&P.ids.length<=900);
+      if(!ok) continue;
+      seen.add(key); out.push(s); i++;
+    }
+    return out;
+  }
+  function rate(s,id){
+    const P=get(s), r=P.ids.indexOf(id); if(r<0) return null;
+    const n=P.ids.length, pct=n>1?r/(n-1):0; let t=0; while(t<CUTS.length&&pct>=CUTS[t]) t++;
+    return {rank:r+1,n,tier:t,pts:TIERS[t][2]};
+  }
+  // full name match for a rare answer; a lone surname is read as the most famous player who fits
+  function answer(s,text){ const P=get(s); const r=resolve(text,P.pred); if(!r) return {err:"unknown"}; if(!r.ok) return {err:"nofit",p:r.p}; return {p:r.p,rate:rate(s,r.p.id)}; }
+  const badge=t=>t==null?`<span class="dc-tier miss">❌ No goal</span>`:`<span class="dc-tier t${t}">${TIERS[t][1]} ${TIERS[t][0]}</span>`;
+  function reveal(s,mine){
+    const P=get(s), ob=P.ids.slice(0,3), known=P.ids.filter(i=>PLAYERS[i].tier<=1&&!ob.includes(i)), gems=known.slice(-3).reverse();
+    const chip=i=>`<span class="combo-pl${i===mine?" me":""}"><i>${COUNTRIES[PLAYERS[i].k].flag}</i>${E(PLAYERS[i].base)}</span>`;
+    return `<div class="dc-reveal"><div class="section-label"><span>Most obvious</span><span>${P.ids.length} players fit</span></div><div class="combo-ans">${ob.map(chip).join("")}</div>
+      ${gems.length?`<div class="section-label"><span>Deep cuts you could have said</span></div><div class="combo-ans">${gems.map(chip).join("")}</div>`:""}</div>`;
+  }
+  const card=(s,i,n)=>{ const P=get(s); return `<div class="dc-card"><span class="dc-n">Prompt ${i+1} of ${n}</span><b class="dc-q">${E(P.title)}</b>${P.sub?`<small>${E(P.sub)}</small>`:""}</div>`; };
+  return {TIERS,prompts,get,rate,answer,badge,reveal,card,rng,shot};
+})();
+
+const DCSolo={
+  day(){ return new Date(Date.now()-2*3600e3).toISOString().slice(0,10); },   // the daily changes at 02:00 UTC
+  open(){
+    const main=q("ol-main"); S.view="deepcut"; clearInterval(this.iv);
+    const cfg=Object.assign({mode:"daily",level:"classic"},ls.get("arc-dc",{})), day=this.day();
+    const done=lv=>ls.get(`arc-dc-d-${day}-${lv}`,null), streak=ls.get("arc-dc-streak",{n:0,last:""});
+    main.innerHTML=`<h2 class="view-title">Deep Cut</h2>
+      <p class="lede">Seven prompts, 25 seconds each. Name any player who fits. Everyone who fits is ranked by fame, and every answer is a shot on goal: the deeper your pick, the better the finish, from a tap-in to a Panenka. One ⚡ Double per game.</p>
+      <div class="dc-ladder">${DC.TIERS.map(([n,e,p],i)=>`<span class="dc-tier t${i}">${e} ${n} <b>${p}</b></span>`).join("")}</div>
+      <div class="panel"><div class="field"><span>Mode</span><div class="seg" id="dcs-m">${[["daily","📅 Today's Daily"],["free","♾️ Unlimited"]].map(([v,l])=>`<button type="button" data-v="${v}" aria-pressed="${v===cfg.mode}">${l}</button>`).join("")}</div></div>
+        <div class="field"><span>Prompts</span><div class="seg" id="dcs-v">${[["classic","Classic"],["niche","Niche"]].map(([v,l])=>`<button type="button" data-v="${v}" aria-pressed="${v===cfg.level}">${l}</button>`).join("")}</div></div>
+        <p class="note" id="dcs-info" style="margin:0"></p>
+        <button class="btn primary go" id="dcs-go">Kick off</button></div>
+      <p class="note">Classic uses big clubs and stars. Niche goes deeper: smaller clubs, old decades and famous line-ups. Playing with friends? Choose <b>Deep Cut</b> in an online room: naming someone nobody else said earns a bonus.</p>`;
+    const info=()=>{ const d=done(cfg.level); q("dcs-info").textContent=cfg.mode==="daily"?(d?`Today's ${cfg.level==="niche"?"Niche":"Classic"} Daily: ${d.score} points. Come back tomorrow, or see your card.`:`Same 7 prompts for everyone today. Streak: ${streak.last&&(streak.last===day||streak.last===this.prev(day))?streak.n:0} 🔥`):`Best: ${ls.get("arc-dc-best-"+cfg.level,0)} points`;
+      q("dcs-go").textContent=cfg.mode==="daily"&&d?"See today's card":"Kick off"; };
+    const seg=(id,k)=>q(id).querySelectorAll("button").forEach(b=>b.onclick=()=>{ q(id).querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed","false")); b.setAttribute("aria-pressed","true"); cfg[k]=b.dataset.v; info(); });
+    seg("dcs-m","mode"); seg("dcs-v","level"); info();
+    q("dcs-go").onclick=()=>{ ls.set("arc-dc",cfg); const d=cfg.mode==="daily"&&done(cfg.level); if(d){ this.st={cfg,day,rows:d.rows,specs:d.specs,score:d.score,i:d.rows.length}; return this.summary(); } this.start(cfg); };
+  },
+  prev(day){ const d=new Date(day+"T12:00:00Z"); d.setUTCDate(d.getUTCDate()-1); return d.toISOString().slice(0,10); },
+  start(cfg){
+    const day=this.day(), seed=cfg.mode==="daily"?`dc-${day}-${cfg.level}`:Math.random();
+    this.st={cfg,day,specs:DC.prompts(7,cfg.level,seed),i:0,rows:[],score:0,joker:true,armed:false};
+    this.ask();
+  },
+  ask(){
+    const st=this.st, s=st.specs[st.i]; st.end=now()+25000; st.locked=false; st.tries=0;
+    q("ol-main").innerHTML=`<h2 class="view-title">Deep Cut</h2>
+      <div class="dc-hud"><span>${st.cfg.mode==="daily"?`📅 Daily · ${st.cfg.level==="niche"?"Niche":"Classic"}`:"♾️ Unlimited"}</span><span>Score <b id="dcs-score">${st.score}</b></span></div>
+      ${DC.card(s,st.i,st.specs.length)}
+      ${clockHTML("dcs-clock",st.end,25,true)}
+      <form class="answer" id="dcs-form"><input id="dcs-in" autocomplete="off" spellcheck="false" placeholder="Name a player who fits…" aria-label="Player name"><button class="btn primary">Shoot</button></form>
+      <div class="feedback" id="dcs-fb" aria-live="polite"></div>
+      <div class="actions"><button class="btn" id="dcs-x2"></button><button class="btn ghost" id="dcs-skip">Skip</button></div><div id="dcs-out"></div>`;
+    const x2=()=>{ const b=q("dcs-x2"); b.textContent=st.armed?"⚡ Double armed":st.joker?"⚡ Double this one":"⚡ Double used"; b.disabled=!st.joker||st.locked; b.classList.toggle("primary",st.armed); };
+    x2(); q("dcs-x2").onclick=()=>{ if(!st.joker||st.locked) return; st.armed=!st.armed; x2(); };
+    q("dcs-form").onsubmit=e=>{ e.preventDefault(); const v=q("dcs-in").value; if(v.trim()) this.shoot(v); };
+    q("dcs-skip").onclick=()=>this.done(null,"bus"); q("dcs-in").focus();
+    clearInterval(this.iv); this.iv=setInterval(()=>{ if(S.view!=="deepcut"){ clearInterval(this.iv); return; } if(!st.locked&&now()>=st.end) this.done(null,"saved"); },250);
+  },
+  shoot(v){
+    const st=this.st, fb=q("dcs-fb"); if(st.locked) return; const r=DC.answer(st.specs[st.i],v);
+    if(r.err==="unknown"){ fb.className="feedback err"; fb.textContent=`No player called “${v}” in the database.`; SFX.play("bad"); return; }
+    if(r.err==="nofit"){ fb.className="feedback err"; fb.textContent=`${r.p.base} doesn't fit this one. Try again.`; q("dcs-in").value=""; SFX.play("bad"); return; }
+    this.done(r);
+  },
+  done(r,how){
+    const st=this.st; if(st.locked) return; st.locked=true; clearInterval(this.iv);
+    const x=r&&st.armed?2:1, pts=r?r.rate.pts*x:0; if(r&&st.armed) st.joker=false; st.armed=false;
+    st.score+=pts; st.rows.push(r?[r.p.id,r.rate.tier,pts,x]:[-1,null,0,1]);
+    q("dcs-in").disabled=true; q("dcs-x2").hidden=true; q("dcs-skip").hidden=true; q("dcs-clock").hidden=true; q("dcs-clock").removeAttribute("data-ends");
+    const fb=q("dcs-fb"); q("dcs-score").textContent=st.score;
+    q("dcs-clock").insertAdjacentHTML("afterend",DC.shot(r?r.rate.tier:null,how));
+    if(r){ fb.className="feedback ok"; fb.innerHTML=`${DC.badge(r.rate.tier)} <b>${E(r.p.base)}</b> · #${r.rate.rank} of ${r.rate.n} by fame · +${pts}${x>1?" (⚡×2)":""}`;
+      SFX.play(r.rate.tier>=3?"win":"ok"); if(r.rate.tier===4&&window.FX) FX.win("Panenka!"); }
+    else { fb.className="feedback err"; fb.innerHTML=how==="bus"?`🚌 You parked the bus: no goal this time.`:`🧤 Time's up, the keeper saved it.`; SFX.play("bad"); }
+    const last=st.i+1>=st.specs.length;
+    q("dcs-out").innerHTML=DC.reveal(st.specs[st.i],r&&r.p.id)+`<div class="actions"><button class="btn primary" id="dcs-next">${last?"Full time":"Next prompt"}</button></div>`;
+    q("dcs-next").onclick=()=>{ st.i++; if(last) this.finish(); else this.ask(); }; q("dcs-next").focus();
+  },
+  finish(){
+    const st=this.st;
+    if(st.cfg.mode==="daily"){ const k=`arc-dc-d-${st.day}-${st.cfg.level}`; if(!ls.get(k,null)){ ls.set(k,{score:st.score,rows:st.rows,specs:st.specs});
+        const s=ls.get("arc-dc-streak",{n:0,last:""}); if(s.last!==st.day){ ls.set("arc-dc-streak",{n:s.last===this.prev(st.day)?s.n+1:1,last:st.day}); } } }
+    else { const k="arc-dc-best-"+st.cfg.level; if(st.score>ls.get(k,0)){ ls.set(k,st.score); st.best=true; } }
+    track("names",{n:st.rows.filter(r=>r[0]>=0).length});
+    this.summary();
+  },
+  share(){ const st=this.st; return `Deep Cut${st.cfg.mode==="daily"?" · Daily "+st.day:""} (${st.cfg.level==="niche"?"Niche":"Classic"})\n${st.rows.map(r=>r[1]==null?"❌":DC.TIERS[r[1]][1]).join("")} · ${st.score} pts\n${location.origin+location.pathname}#deepcut`; },
+  summary(){
+    const st=this.st, streak=ls.get("arc-dc-streak",{n:0});
+    q("ol-main").innerHTML=`<h2 class="view-title">Full time</h2>
+      <div class="dc-total"><b>${st.score}</b><span>points${st.cfg.mode==="daily"?` · 📅 Daily ${E(st.day)} · 🔥 ${streak.n}`:st.best?" · new best!":""}</span></div>
+      <div class="dc-strip">${st.rows.map(r=>`<span>${r[1]==null?"❌":DC.TIERS[r[1]][1]}</span>`).join("")}</div>
+      <div class="dc-sum">${st.rows.map((r,i)=>{ const P=DC.get(st.specs[i]); return `<div class="dc-row"><span class="dc-q">${E(P.title)}</span><span>${r[0]>=0?`<b>${E(PLAYERS[r[0]].base)}</b> ${DC.badge(r[1])}`:DC.badge(null)}</span><b class="pts">+${r[2]}${r[3]>1?" ⚡":""}</b></div>`; }).join("")}</div>
+      <div class="actions"><button class="btn primary" id="dcs-share">Share</button><button class="btn" id="dcs-again">${st.cfg.mode==="daily"?"Play Unlimited":"Play again"}</button><button class="btn ghost" id="dcs-menu">Settings</button></div>`;
+    if(st.score>=400&&window.FX) confetti();
+    q("dcs-share").onclick=async()=>{ const t=this.share(); try{ if(navigator.share) await navigator.share({text:t}); else { await navigator.clipboard.writeText(t); toast("Copied. Paste it anywhere."); } }catch(e){} };
+    q("dcs-again").onclick=()=>this.start(Object.assign({},st.cfg,{mode:"free"}));
+    q("dcs-menu").onclick=()=>this.open();
+  }
+};
+
+ENG.deepcut={
+  async start(set){ const t=now()+4000, level=set.level||"classic", total=+set.rounds||7, secs=+set.secs||25;
+    return {kind:"deepcut",at:now(),round:0,total,level,secs,specs:DC.prompts(total,level,Math.random()),startsAt:t,endsAt:t+secs*1000,phase:"play",players:onlineUids(),scores:{}}; },
+  async hostTick(){ const g=S.game;
+    if(g.phase==="play"){ const ans=S.answers[g.round]||{}; const all=arr(g.players).every(u=>ans[u]); if(now()>g.endsAt+1000||(all&&now()>g.startsAt)) await this.score(); }
+    else if(g.phase==="results"&&now()>g.nextAt) await this.next(); },
+  async score(){ const g=clone(S.game); if(g.phase!=="play") return; const ans=S.answers[g.round]||{}, s=arr(g.specs[g.round]); g.scores=g.scores||{};
+    const cnt={}; Object.values(ans).forEach(a=>{ if(a&&a.id!=null) cnt[a.id]=(cnt[a.id]||0)+1; });
+    const res={}, many=arr(g.players).length>1;
+    arr(g.players).forEach(u=>{ const a=ans[u]; const r=a&&a.id!=null?DC.rate(s,+a.id):null;
+      const uniq=!!(r&&many&&cnt[a.id]===1), pts=r?(r.pts+(uniq?20:0))*(a.x?2:1):0;
+      res[u]={id:r?+a.id:null,t:r?r.tier:null,p:pts,u:uniq?1:0,x:a&&a.x?1:0}; if(pts) g.scores[u]=(g.scores[u]||0)+pts; });
+    g.res=g.res||{}; g.res["r"+g.round]=res; g.phase="results"; g.nextAt=now()+12000; await setGame(g);
+    const best=Object.keys(res).filter(u=>res[u].t!=null).sort((a,b)=>res[b].t-res[a].t)[0];
+    if(best&&res[best].t>=3) sys(`${DC.TIERS[res[best].t][1]} ${DC.TIERS[res[best].t][0]} from ${pname(best)}: ${PLAYERS[res[best].id].base}`); },
+  async next(){ const g=clone(S.game); if(g.phase!=="results") return;
+    if(g.round+1>=g.total){ g.phase="over"; g.scores=g.scores||{}; await setGame(g); const sc=g.scores, best=Math.max(0,...Object.values(sc)), win=Object.keys(sc).filter(u=>sc[u]===best&&best>0);
+      if(win.length){ await award(win,3,true); sys(`🏆 ${win.map(pname).join(" & ")} won Deep Cut with ${best} points`); } return; }
+    g.round++; g.phase="play"; g.startsAt=now()+4000; g.endsAt=g.startsAt+g.secs*1000; delete g.nextAt; await setGame(g); },
+  jokerLeft(g){ for(let r=0;r<g.round;r++){ const a=(S.answers[r]||{})[S.uid]; if(a&&a.x) return false; } const res=g.res||{}; return !Object.keys(res).some(k=>res[k][S.uid]&&res[k][S.uid].x); },
+  render(st){
+    const g=S.game, r=g.round, inGame=arr(g.players).includes(S.uid), s=arr(g.specs[r]);
+    if(g.phase==="over"){
+      if(skel(st,`dc-over-${g.at}`,`<h3 class="view-title" style="font-size:34px">Full time</h3><div id="dco-stand"></div><div id="dco-end"></div><div id="dco-recap"></div>`)){
+        const sc=g.scores||{}, ord=arr(g.players).slice().sort((a,b)=>(sc[b]||0)-(sc[a]||0)), res=g.res||{};
+        q("dco-stand").innerHTML=`<div class="standings">${ord.map(u=>`<div><span>${E(pav(u))} ${E(pname(u))} <span class="dc-strip sm">${Array.from({length:g.total},(_,i)=>{ const x=(res["r"+i]||{})[u]; return x&&x.t!=null?DC.TIERS[x.t][1]:"❌"; }).join("")}</span></span><b>${sc[u]||0} pts</b></div>`).join("")}</div>`;
+        q("dco-recap").innerHTML=`<div class="dc-sum">${Array.from({length:g.total},(_,i)=>{ const x=(res["r"+i]||{})[S.uid]; return `<div class="dc-row"><span class="dc-q">${E(DC.get(arr(g.specs[i])).title)}</span><span>${x&&x.id!=null?`<b>${E(PLAYERS[x.id].base)}</b> ${DC.badge(x.t)}`:DC.badge(null)}</span><b class="pts">+${x?x.p:0}</b></div>`; }).join("")}</div>`;
+        q("dco-end").innerHTML=endButtons(); bindEnd(st);
+        if(ord[0]===S.uid&&(sc[S.uid]||0)>0){ SFX.play("win"); confetti(); }
+      } return; }
+    if(g.phase==="results"){
+      if(skel(st,`dc-res-${g.at}-${r}`,`${DC.card(s,r,g.total)}<div class="ol-board" id="dco-res"></div><div id="dco-rev"></div>
+          <div class="actions">${S.host?`<button class="btn primary" id="dco-next">${r+1>=g.total?"Final whistle":"Next prompt"}</button>`:""}<span class="note" id="dco-auto"></span></div>`)){
+        const res=(g.res||{})["r"+r]||{};
+        q("dco-res").innerHTML=Object.keys(res).sort((a,b)=>res[b].p-res[a].p).map(u=>{ const x=res[u];
+          return `<div class="ol-brow${u===S.uid?" me":""}"><span class="ol-av">${E(pav(u))}</span><span class="nm">${E(pname(u))}${x.id!=null?` · <b>${E(PLAYERS[x.id].base)}</b>`:""}</span><span class="st">${DC.badge(x.t)}${x.u?" ✨ only one":""}${x.x?" ⚡":""}</span><b class="pts">+${x.p}</b></div>`; }).join("");
+        q("dco-rev").innerHTML=DC.reveal(s,res[S.uid]&&res[S.uid].id);
+        if(res[S.uid]) q("dco-res").insertAdjacentHTML("beforebegin",DC.shot(res[S.uid].t==null?null:res[S.uid].t,"saved"));
+        if(q("dco-next")) q("dco-next").onclick=()=>Host.run(()=>this.next());
+        const me=res[S.uid]; if(me&&me.t===4&&window.FX) FX.win("Panenka!");
+      } return; }
+    const mine=(S.answers[r]||{})[S.uid];
+    if(skel(st,`dc-play-${g.at}-${r}`,`${DC.card(s,r,g.total)}<div class="ol-count" id="dco-count"></div>${clockHTML("dco-clock",g.endsAt,g.secs,true)}
+        ${inGame?`<form class="answer" id="dco-form"><input id="dco-in" autocomplete="off" spellcheck="false" placeholder="Name a player who fits…" aria-label="Player name"><button class="btn primary">Shoot</button></form>
+          <div class="actions"><button class="btn" id="dco-x2"></button></div>`:`<div class="ol-note">You'll play from the next game.</div>`}
+        <div class="feedback" id="dco-fb" aria-live="polite"></div>
+        <div class="section-label"><span>Answers</span><span>rarer = more points · only one to say it +20</span></div><div class="ol-board" id="dco-live"></div>`)){
+      this.armed=false;
+      if(q("dco-form")){ q("dco-form").onsubmit=e=>{ e.preventDefault(); const v=q("dco-in").value; if(v.trim()) this.answer(v); };
+        q("dco-x2").onclick=()=>{ if(!this.jokerLeft(S.game)) return; this.armed=!this.armed; this.paintX2(); }; }
+      this.clientTick();
+    }
+    this.paintX2();
+    if(q("dco-in")&&mine){ const p=PLAYERS[mine.id]; q("dco-in").disabled=true; q("dco-in").value=""; q("dco-in").placeholder=`Locked in: ${p.base}`; }
+    const ans=S.answers[r]||{};
+    q("dco-live").innerHTML=arr(g.players).map(u=>`<div class="ol-brow${u===S.uid?" me":""}"><span class="ol-av">${E(pav(u))}</span><span class="nm">${E(pname(u))}</span><span class="st">${ans[u]?"🔒 locked in":"thinking…"}</span><b class="pts">${(g.scores||{})[u]||0}</b></div>`).join("");
+  },
+  paintX2(){ const b=q("dco-x2"); if(!b) return; const g=S.game, left=this.jokerLeft(g), locked=!!(S.answers[g.round]||{})[S.uid];
+    b.textContent=this.armed?"⚡ Double armed":left?"⚡ Double this one":"⚡ Double used"; b.disabled=!left||locked; b.classList.toggle("primary",!!this.armed); },
+  answer(v){
+    const g=S.game, fb=q("dco-fb"); if(g.phase!=="play"||now()<g.startsAt||now()>g.endsAt) return;
+    if((S.answers[g.round]||{})[S.uid]) return;
+    const r=DC.answer(arr(g.specs[g.round]),v);
+    if(r.err==="unknown"){ fb.className="feedback err"; fb.textContent=`No player called “${v}” in the database.`; SFX.play("bad"); return; }
+    if(r.err==="nofit"){ fb.className="feedback err"; fb.textContent=`${r.p.base} doesn't fit this one. Try again.`; q("dco-in").value=""; SFX.play("bad"); return; }
+    const x=this.armed&&this.jokerLeft(g); this.armed=false;
+    S.net.set(R(`answers/${g.round}/${S.uid}`),x?{id:r.p.id,x:1}:{id:r.p.id}); track("names"); SFX.play("ok");
+    fb.className="feedback ok"; fb.innerHTML=`🔒 <b>${E(r.p.base)}</b> locked in${x?" with ⚡ Double":""}. Its rarity shows when the prompt ends.`;
+  },
+  clientTick(){
+    const g=S.game; if(!g||g.kind!=="deepcut") return;
+    if(g.phase==="results"){ const a=q("dco-auto"); if(a) a.textContent=`Next prompt in ${Math.max(0,Math.ceil((g.nextAt-now())/1000))}s`; return; }
+    if(g.phase!=="play") return; const inp=q("dco-in"), cnt=q("dco-count"); if(!cnt) return; const t=now();
+    if(t<g.startsAt){ const s=Math.ceil((g.startsAt-t)/1000); if(cnt.textContent!==String(s)){ cnt.textContent=String(s); SFX.play("tick"); } if(inp) inp.disabled=true; }
+    else if(t<=g.endsAt){ if(cnt.textContent){ cnt.textContent=""; SFX.play("go"); } if(inp&&inp.disabled&&!(S.answers[g.round]||{})[S.uid]){ inp.disabled=false; inp.focus(); } }
+  }
+};
+
+window.ARC_DEBUG={XI,XISolo,DEG,DegSolo,DC,DCSolo};  // for tests
 /* ================= Entry points ================= */
 async function open(h){
   shell();
@@ -2921,6 +3170,7 @@ async function open(h){
   if(h==="worldcup") return WCSolo.open();
   if(h==="xi") return XISolo.open();
   if(h==="degrees") return DegSolo.open();
+  if(h==="deepcut") return DCSolo.open();
   if(h==="challenges") return renderChallenges();
   if(S.view==="home"&&h!=="online") stopPub();
   if(!S.net.auth.signedIn()||!S.profile.name){ stopPub(); return renderSignIn(); }
