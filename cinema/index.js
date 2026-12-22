@@ -1,57 +1,73 @@
 /* Entry point, loaded only when Deep Cut is opened.
-   One engine is shared by every penalty: mounting moves its canvas into the page. While a shot plays, the picture grows
+   One engine is shared by every penalty: mounting moves its canvas into the page. While a shot plays, the picture opens
    into a cinema view over the page. The picture gets coarser by itself if the phone can't keep up. */
 import * as THREE from '../vendor/three.module.min.js';
 import {Stage,CANCEL} from './scene.js';
 import {Moves} from './body.js';
 
 const TIERS=[ // 0 light, 1 medium, 2 full
-  {dpr:1.15,msaa:0,shadow:1024,crowd:.55,bloom:4,dof:false,fine:false,net:.40,parts:240,blades:0,clouds:14,men:8},
-  {dpr:1.6,msaa:2,shadow:1024,crowd:.80,bloom:5,dof:true,fine:true,net:.31,parts:460,blades:2600,clouds:22,men:12},
-  {dpr:2,msaa:4,shadow:2048,crowd:1,bloom:6,dof:true,fine:true,net:.25,parts:760,blades:5200,clouds:32,men:15},
+  {dpr:1.15,msaa:0,shadow:1024,crowd:.55,bloom:4,dof:false,fine:false,net:.40,parts:240,blades:0,clouds:14,men:8,px:650e3},
+  {dpr:1.6,msaa:2,shadow:1024,crowd:.80,bloom:5,dof:true,fine:true,net:.31,parts:460,blades:2600,clouds:22,men:12,px:1000e3},
+  {dpr:2,msaa:4,shadow:2048,crowd:1,bloom:6,dof:true,fine:true,net:.25,parts:760,blades:5200,clouds:32,men:15,px:1700e3},
 ];
-const ls={get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } },set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} }};
-const TEST=()=>window.__CINEMA_TEST||null;
+const TEST=()=>window.__CINEMA_TEST||null, pause=ms=>new Promise(r=>setTimeout(r,ms));
 
-/* what the device can do; -1 means use the drawn version */
-export function tier(){ const T=TEST(); if(T&&T.tier!=null) return T.tier; const c=document.createElement('canvas'); let g; try{ g=c.getContext('webgl2',{failIfMajorPerformanceCaveat:true}); }catch(e){} if(!g) return -1; const e=g.getExtension('WEBGL_debug_renderer_info'), n=String(e?g.getParameter(e.UNMASKED_RENDERER_WEBGL):g.getParameter(g.RENDERER)); const big=g.getParameter(g.MAX_TEXTURE_SIZE)>=8192; const lose=g.getExtension('WEBGL_lose_context'); lose&&lose.loseContext();
-  if(/swiftshader|llvmpipe|software|basic render/i.test(n)) return -1; let t=1; if(/apple/i.test(n)) t=2; else if(/adreno[^0-9]*(\d+)/i.test(n)){ const a=+RegExp.$1; t=a>=640?2:a>=610?1:a>=505?0:-1; } else if(/mali-g(\d+)/i.test(n)){ const a=+RegExp.$1; t=a>=700||(a>=76&&a<100)?2:a>=57?1:0; } else if(/mali|powervr|videocore/i.test(n)) t=0; else if(/xclipse|immortalis/i.test(n)) t=2; else if(/nvidia|geforce|radeon|amd|rtx/i.test(n)) t=2; else if(/intel/i.test(n)) t=1;
-  if((navigator.deviceMemory||8)<=3) t=Math.min(t,0); if(!big) t=Math.min(t,0); const cap=ls.get('arc-dc3d-tier',null); if(cap!=null) t=Math.min(t,cap); return t; }
+let stage=null, canvas=null, box=null, owner=null, building=null, raf=0, last=0, scale=1, need=true, sleepT=0, assets=null, cine=null, ro=null, wasMuted=null, warm=0;
+const M={n:0,sum:0,good:0,bad:0,limit:25,was:0,back:1};
 
-let stage=null, canvas=null, box=null, owner=null, building=null, raf=0, last=0, scale=1, slowN=0, fastN=0, warmT=0, sleepT=0, assets=null, shade=null, cap=null;
-
-async function getAssets(){ const L=new THREE.TextureLoader(), base=new URL('../',import.meta.url).href; const tex=n=>L.loadAsync(base+`faces/h${n}.webp`).then(t=>{ t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=8; return t; }).catch(()=>null); const [mv,data,...t]=await Promise.all([fetch(base+'cinema/moves.bin').then(r=>{ if(!r.ok) throw new Error('moves'); return r.arrayBuffer(); }),fetch(base+'faces/heads.json').then(r=>r.json()).catch(()=>({})),tex(1),tex(2),tex(3),tex(4)]); try{ await Promise.race([Promise.all([document.fonts.load('900 60px "Big Shoulders Display"'),document.fonts.load('900 60px "Cairo"','ا')]),new Promise(r=>setTimeout(r,1200))]); }catch(e){} return {moves:new Moves(mv),data,tex:t}; }
+async function getAssets(){ const L=new THREE.TextureLoader(), base=new URL('../',import.meta.url).href; const tex=n=>L.loadAsync(base+`faces/h${n}.webp`).then(t=>{ t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=8; return t; }).catch(()=>null);
+  const [mv,data,...t]=await Promise.all([fetch(base+'cinema/moves.bin').then(r=>{ if(!r.ok) throw new Error('moves'); return r.arrayBuffer(); }),fetch(base+'faces/heads.json').then(r=>{ if(!r.ok) throw new Error('heads'); return r.json(); }),tex(1),tex(2),tex(3),tex(4)]);
+  try{ await Promise.race([Promise.all([document.fonts.load('900 60px "Big Shoulders Display"'),document.fonts.load('900 60px "Cairo"','ا')]),pause(1200)]); }catch(e){} return {moves:new Moves(mv),data,tex:t}; }
 
 /* build the engine once; safe to call early and often */
-export function prepare(opt={}){ if(stage) return Promise.resolve(stage); if(building) return building; return building=(async()=>{ const t=tier(); if(t<0) throw new Error('no 3d'); assets=assets||await getAssets(); canvas=document.createElement('canvas'); canvas.className='pen-cv pen3-cv'; canvas.setAttribute('aria-hidden','true'); box=document.createElement('div'); box.className='pen3'; box.appendChild(canvas); const q=Object.assign({level:t,debug:!!TEST()},TIERS[t]); const s=new Stage(canvas,q,assets,opt);
-    canvas.addEventListener('webglcontextlost',e=>{ e.preventDefault(); if(stage===s){ const o=owner; kill(); if(o&&o.lost) o.lost(); } }); s.size(360,240,1); await new Promise(r=>setTimeout(r,0)); for(let i=0;i<q.men;i++){ s.extra(i).group.visible=false; if(i%4===3&&!TEST()) await new Promise(r=>setTimeout(r,0)); }
+export const isReady=()=>!!stage;
+export function prepare(opt={}){ if(stage) return Promise.resolve(); if(building) return building; const quick=!!TEST();
+  building=(async()=>{ const level=TEST()?.tier??opt.tier??1; assets=assets||await getAssets(); canvas=document.createElement('canvas'); canvas.className='pen3-cv'; canvas.setAttribute('aria-hidden','true'); box=document.createElement('div'); box.className='pen3'; box.appendChild(canvas); const q=Object.assign({level,debug:quick},TIERS[level]);
+    const s=new Stage(canvas,q,assets,opt); s.size(360,240,1); canvas.addEventListener('webglcontextlost',e=>{ e.preventDefault(); if(stage!==s) return; const o=owner; kill(); if(o&&o.lost) o.lost(); });
+    for(let i=0;i<q.men;i++){ s.extra(i).group.visible=false; if(i%3===2&&!quick) await pause(0); }
     // draw everything once now, so nothing stutters the first time it appears
-    try{ s.film.r.setRenderTarget(s.film.main); if(s.film.r.compileAsync&&!TEST()) await Promise.race([s.film.r.compileAsync(s.scene,s.C),new Promise(r=>setTimeout(r,2500))]); }catch(e){} s.pool.forEach(p=>{ p.act(s.hold(p.pose,0,-3,0),0); p.update(.01); p.group.visible=true; }); s.step(.016); s.render(); s.pool.forEach(p=>{ p.group.visible=false; }); stage=s; scale=1; return s; })().catch(e=>{ building=null; throw e; }).then(s=>{ building=null; return s; }); }
+    const r=s.film.r; r.setRenderTarget(s.film.main); if(!quick&&r.compileAsync) await Promise.race([r.compileAsync(s.scene,s.C).catch(()=>{}),pause(4000)]); s.textures().forEach(t=>r.initTexture(t)); if(!quick) await pause(0);
+    s.pool.forEach(p=>{ p.act(s.hold(p.pose,0,-3,0),0); p.update(.01); p.group.visible=true; }); s.step(.016); s.render(); s.pool.forEach(p=>{ p.group.visible=false; });
+    if(window.ResizeObserver){ ro=new ResizeObserver(()=>{ need=true; }); ro.observe(box); } stage=s; scale=1; Object.assign(M,{n:0,sum:0,good:0,bad:0,limit:25,was:0,back:1}); rest(180e3); })();
+  return building=building.then(()=>{ building=null; },e=>{ building=null; if(!stage){ box=canvas=null; } throw e; }); }
 
-function kill(){ cancelAnimationFrame(raf); raf=0; clearTimeout(sleepT); closeCinema(true); if(stage){ const s=stage; stage=null; try{ s.dispose(); }catch(e){} } if(box) box.remove(); box=canvas=null; owner=null; }
+const rest=ms=>{ clearTimeout(sleepT); sleepT=setTimeout(()=>{ if(!owner) kill(); },ms); };
+function kill(){ cancelAnimationFrame(raf); raf=0; clearTimeout(sleepT); closeCinema(true); if(ro){ ro.disconnect(); ro=null; } const s=stage; stage=null; if(s) try{ s.dispose(); }catch(e){} if(box) box.remove(); box=canvas=null; owner=null; assets=null; }
 
 /* ---------- the loop ---------- */
-function fit(){ if(!stage||!box||!box.isConnected) return; const w=box.clientWidth, h=box.clientHeight; if(w<8||h<8) return; const d=Math.min(stage.q.dpr,window.devicePixelRatio||1); const px=w*h*d*d, lim=[650e3,1000e3,1700e3][stage.q.level], k=px>lim?Math.sqrt(lim/px):1; stage.size(w,h,d*k*scale); }
-function frame(now){ raf=requestAnimationFrame(frame); if(!stage||!owner) return; const el=now-last; if(shade&&(!owner.host.isConnected||!owner.host.offsetParent)){ closeCinema(true); stage.cancel(); stage.S.quiet(); } if(!box.isConnected||document.hidden||(!shade&&!owner.host.offsetParent)){ last=now; return; } if(!stage.busy&&el<30) return; // half rate while people think
-  last=now; const rdt=Math.min(.055,el/1000); const n=owner.ff?6:1; for(let i=0;i<n;i++) stage.step(rdt); fit(); stage.render(); adapt(el); }
-/* frame times decide how sharp the picture is */
-function adapt(el){ if(TEST()||!stage.busy||el>260){ return; } warmT+=el; if(warmT<1200) return; if(el>27) slowN+=el>45?2:1; else slowN=Math.max(0,slowN-.6); fastN=el<18.5?fastN+1:0; if(slowN>26){ slowN=0; if(scale>.56) scale=Math.max(.55,scale*.82); else if(!stage.trim){ stage.trim=true; stage.W.key.shadow.autoUpdate=false; stage.q.dof=false; stage.film.q.dof=false; stage.film.free(); stage.film.w=0; ls.set('arc-dc3d-tier',Math.max(0,stage.q.level-1)); } else if(el>62&&stage.q.level===0) ls.set('arc-dc3d-slow',(ls.get('arc-dc3d-slow',0)|0)+1); } if(fastN>420&&scale<1&&!stage.trim){ fastN=0; scale=Math.min(1,scale*1.12); } }
+function fit(){ need=false; if(!stage||!box||!box.isConnected) return; const w=box.clientWidth, h=box.clientHeight; if(w<8||h<8){ need=true; return; } const d=Math.min(stage.q.dpr,window.devicePixelRatio||1), px=w*h*d*d, k=px>stage.q.px?Math.sqrt(stage.q.px/px):1; stage.size(w,h,d*k*scale); }
+function frame(now){ raf=requestAnimationFrame(frame); if(!stage||!owner) return; const host=owner.host, el=now-last;
+  if(!host.isConnected){ closeCinema(true); if(stage.waits.length||stage.busy){ stage.cancel(); stage.busy=false; } stage.S.quiet(); return; }
+  if(document.hidden||(!cine&&!host.offsetParent)){ last=now; return; }
+  if(!stage.busy&&(el<30||(owner.sleepAt&&now>owner.sleepAt&&!need))) return;       // half speed while people think, still picture once it's over
+  last=now; const mu=stage.opt.muted(); if(mu!==wasMuted){ wasMuted=mu; stage.S.mute(); if(!mu) stage.S.crowd(.9); }
+  const dt=Math.min(.05,el/1000), n=owner.ff?6:1; for(let i=0;i<n;i++) stage.step(dt); if(need) fit(); stage.render(); adapt(el); }
+/* measured frame times decide how sharp the picture is */
+function adapt(el){ if(TEST()||!stage.busy||el>250) return; warm+=el; if(warm<900) return; M.n++; M.sum+=el; if(M.n<24) return; const avg=M.sum/M.n; M.n=M.sum=0;
+  if(avg<21){ if(++M.good>=14&&scale<1&&!stage.trim){ M.good=0; M.was=0; scale=Math.min(1,scale*1.15); need=true; } return; } M.good=0; if(avg<M.limit) return;
+  if(M.was&&avg>M.was*.9&&avg<36){ M.limit=38; M.was=0; scale=M.back; need=true; return; }                 // smaller but no faster: the phone itself is held at 30 frames
+  if(scale>.56){ M.was=avg; M.back=scale; scale=Math.max(.55,scale*.8); need=true; }
+  else if(!stage.trim){ stage.trim=true; stage.q.dof=false; stage.film.free(); stage.film.w=0; need=true; stage.opt.tooSlow&&stage.opt.tooSlow(stage.q.level-1); }
+  else if(avg>60&&++M.bad===3) stage.opt.tooSlow&&stage.opt.tooSlow(-1); }
+document.addEventListener('visibilitychange',()=>{ const c=stage&&stage.S.c; if(c&&c.state!=='closed') (document.hidden?c.suspend():c.resume()).catch(()=>{}); });
 
 /* ---------- cinema view ---------- */
-function openCinema(host,o){ if(shade||!box||TEST()?.inline) return; const r=box.getBoundingClientRect(), vw=document.documentElement.clientWidth, vh=window.innerHeight; host.style.height=r.height+'px'; const portrait=vh>vw*1.05; let w,h; if(portrait){ w=vw; h=Math.min(vh*.80,vw*1.42); } else { w=Math.min(vw*.96,vh*.90*1.78); h=w/1.78; } const x=(vw-w)/2, y=(vh-h)/2;
-  shade=document.createElement('div'); shade.className='pen3-shade'; cap=document.createElement('div'); cap.className='pen3-cap'; if(o.caption){ const b=document.createElement('b'); b.textContent=o.caption; cap.appendChild(b); } if(o.question){ const s=document.createElement('span'); s.textContent=o.question; cap.appendChild(s); } const ff=document.createElement('div'); ff.className='pen3-ff'; ff.textContent='▸▸'; shade.append(cap,ff); document.body.append(shade); box.classList.add('full'); Object.assign(box.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px',transition:'none'}); document.body.append(box); document.documentElement.classList.add('pen3-lock'); cap.style.bottom=(vh-y+14)+'px'; ff.style.top=(y+h+12)+'px'; const speed=()=>{ if(owner&&owner.live){ owner.ff=true; ff.classList.add('on'); } }; shade.addEventListener('pointerdown',speed); box.addEventListener('pointerdown',box._sp=speed); void box.offsetWidth; box.style.transition=''; Object.assign(box.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'}); shade.classList.add('on'); }
-function closeCinema(now){ if(!shade) return; const s=shade; shade=null; document.documentElement.classList.remove('pen3-lock'); s.classList.remove('on'); setTimeout(()=>s.remove(),now?0:420); if(box&&box._sp){ box.removeEventListener('pointerdown',box._sp); box._sp=null; } const back=()=>{ if(!box) return; box.classList.remove('full'); box.removeAttribute('style'); if(owner&&owner.host.isConnected){ owner.host.append(box); owner.host.style.height=''; } else box.remove(); }; if(now||!owner||!owner.host.isConnected){ back(); return; } const r=owner.host.getBoundingClientRect(); Object.assign(box.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'}); const o=owner; clearTimeout(box._bk); box._bk=setTimeout(()=>{ if(owner===o&&!shade) back(); },400); }
+function layout(){ if(!cine||!box) return; const vw=document.documentElement.clientWidth||innerWidth, vh=innerHeight; let w,h; if(vh>vw*1.05){ w=vw; h=Math.min(vh*.78,vw*1.5); } else { h=Math.min(vh*.88,vw*.96/1.78); w=h*1.78; } w=Math.round(w); h=Math.round(h); const x=Math.round((vw-w)/2), y=Math.round((vh-h)/2); Object.assign(box.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'}); cine.cap.style.bottom=(vh-y+12)+'px'; cine.ff.style.top=(y+h+10)+'px'; need=true; }
+function openCinema(o){ if(cine||!box||TEST()?.inline) return; const el=(t,c,x)=>{ const e=document.createElement(t); if(c) e.className=c; if(x) e.textContent=x; return e; }; const shade=el('div','pen3-shade'), cap=el('div','pen3-cap'), ff=el('div','pen3-ff','▸▸'); if(o.caption) cap.append(el('b','',o.caption)); if(o.question) cap.append(el('span','',o.question)); shade.append(cap,ff);
+  const speed=()=>{ if(owner&&owner.live&&!owner.ff){ owner.ff=true; ff.classList.add('on'); } }, key=e=>{ if(['Escape','Enter',' '].includes(e.key)){ e.preventDefault(); speed(); } }; shade.addEventListener('pointerdown',speed); box.addEventListener('pointerdown',speed); addEventListener('keydown',key,true); addEventListener('resize',layout);
+  cine={shade,cap,ff,off(){ box&&box.removeEventListener('pointerdown',speed); removeEventListener('keydown',key,true); removeEventListener('resize',layout); }}; document.documentElement.classList.add('pen3-lock'); box.classList.add('full'); document.body.append(shade,box); layout(); void shade.offsetWidth; shade.classList.add('on'); }
+function closeCinema(now){ if(!cine) return; const c=cine; cine=null; c.off(); document.documentElement.classList.remove('pen3-lock'); c.shade.classList.remove('on'); setTimeout(()=>c.shade.remove(),now?0:380); if(!box) return; box.classList.remove('full'); box.removeAttribute('style'); if(owner&&owner.host.isConnected) owner.host.append(box); else box.remove(); need=true; }
 
 /* ---------- what the game uses ---------- */
-export function attach(host,opt={}){ clearTimeout(sleepT); closeCinema(true); if(owner) owner.gone=true; const me=owner={host,live:false,ff:false,lost:opt.lost}; host.innerHTML=''; host.classList.add('pen','pen3-host'); host.append(box); stage.opt.muted=opt.muted||stage.opt.muted; if(opt.first) stage.introN=0; stage.reset(); stage.busy=false; last=performance.now(); slowN=fastN=warmT=0; if(!raf&&!TEST()?.manual) raf=requestAnimationFrame(frame); fit();
-  const guard=async fn=>{ if(me.gone||!stage) return; try{ await fn(); }catch(e){ if(e!==CANCEL) throw e; } };
+export function attach(host,opt={}){ clearTimeout(sleepT); closeCinema(true); if(owner) owner.gone=true; const me=owner={host,live:false,ff:false,gone:false,sleepAt:0,lost:opt.lost}; host.innerHTML=''; host.classList.add('pen3-host'); host.append(box); stage.cancel(); stage.busy=false; if(opt.first) stage.introN=0; stage.reset(false,opt.same); last=performance.now(); warm=0; need=true; if(!raf&&!TEST()?.manual) raf=requestAnimationFrame(frame); fit(); stage.S.crowd(.9);
+  const run=async fn=>{ if(me.gone||!stage) return; me.sleepAt=0; try{ await fn(); }catch(e){ if(e!==CANCEL) throw e; } };
   return {
-    intro:o=>guard(()=>stage.intro(o||{})),
-    shoot:o=>guard(async()=>{ me.live=true; me.ff=false; warmT=0; openCinema(host,o); try{ await stage.shoot(o); } finally{ me.live=me.ff=false; if(!me.gone){ closeCinema(false); if(stage) stage.S.crowd(.7); } } }),
-    reset(){ if(!me.gone&&stage){ stage.reset(); stage.busy=false; } },
+    intro:o=>run(()=>{ warm=0; return stage.intro(o||{}); }),
+    shoot:o=>run(async()=>{ me.live=true; me.ff=false; warm=0; openCinema(o); try{ await stage.shoot(o); } finally{ me.live=me.ff=false; if(!me.gone){ closeCinema(false); me.sleepAt=performance.now()+7000; if(stage) stage.S.crowd(.6); } } }),
+    reset(){ if(!me.gone&&stage){ me.sleepAt=0; stage.reset(); stage.busy=false; } },
     setTension(v){ if(!me.gone&&stage) stage.setTension(v); },
     get busy(){ return !me.gone&&!!stage&&stage.busy; },
     /* keep the engine warm for the next round, let it go if nobody comes back */
-    destroy(){ if(me.gone) return; me.gone=true; if(stage){ stage.cancel(); stage.busy=false; stage.S.quiet(); } closeCinema(true); if(owner===me){ owner=null; cancelAnimationFrame(raf); raf=0; if(box) box.remove(); clearTimeout(sleepT); sleepT=setTimeout(kill,45000); } },
+    destroy(){ if(me.gone) return; me.gone=true; if(stage){ stage.cancel(); stage.busy=false; stage.S.quiet(); } if(owner===me){ closeCinema(true); owner=null; cancelAnimationFrame(raf); raf=0; if(box) box.remove(); rest(45e3); } },
   }; }
-export const debug={get stage(){ return stage; },kill,get scale(){ return scale; }};
+export const debug={get stage(){ return stage; },kill,get scale(){ return scale; },get cine(){ return cine; }};
