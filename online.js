@@ -1368,6 +1368,7 @@ function openSettings(){
     <div class="field"><span>Sound effects</span>${seg("sound",[["on","On"],["off","Off"]],SFX.muted?"off":"on")}</div>
     <div class="field"><span>Vibration</span>${seg("vibrate",[["true","On"],["false","Off"]],String(UI.vibrate))}</div>
     ${window.ECO?`<div class="field"><span>Eco mode</span>${seg("eco",[["auto","Auto"],["on","On"],["off","Off"]],ECO.mode)}<p class="eco-note" id="set-eco-note"></p></div>`:""}
+    ${PEN.lookHTML()}
     ${window.I18N?`<div class="field"><span>Language</span><div class="seg notranslate" data-set="lang">${Object.entries(I18N.LANGS).map(([v,l])=>`<button type="button" data-v="${v}" lang="${v}" aria-pressed="${I18N.lang===v}">${l}</button>`).join("")}</div></div>`:""}
     <div class="field" id="set-push"></div>
     <div class="field" id="set-install"></div>`);
@@ -1379,7 +1380,7 @@ function openSettings(){
     if(k==="sound"){ if((v==="off")!==SFX.muted) SFX.toggle(); paintMute(); SFX.play("ok"); return; }
     UI[k]=k==="vibrate"?v==="true":v; ls.set("arc-ui",UI); applyUI(); if(k==="vibrate") haptic("ok");
   }));
-  paintInstall(); paintPushSetting(); paintEco();
+  PEN.lookBind(o); paintInstall(); paintPushSetting(); paintEco();
 }
 function paintEco(){
   const n=q("set-eco-note"); if(!n||!window.ECO) return;
@@ -2912,8 +2913,9 @@ ENG.degrees={
 
 
 /* ================= Penalty scene (Deep Cut) =================
-   A floodlit stadium drawn on a canvas in perspective: the camera flies in, the taker places the ball,
-   then each answer becomes a penalty whose finish depends on how rare the answer was. */
+   The camera flies in, the taker places the ball, then each answer becomes a penalty whose finish depends on how rare
+   the answer was. There are two versions with the same controls: the 3D film in cinema/ (see FILM below), and this light
+   one, a floodlit stadium drawn on a canvas in perspective, for eco mode, reduced motion and phones that can't run 3D. */
 const PEN=(()=>{
   const GZ=17.5, SPOT=6.5, GW=3.66, GH=2.44, DEPTH=2.1, BR=.13;
   const lerp=(a,b,t)=>a+(b-a)*t, clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
@@ -2954,7 +2956,7 @@ const PEN=(()=>{
   /* the crew: cut-out faces for the taker and the keeper. If they can't load, drawn heads are used */
   const FACES=[]; const loadFaces=()=>{ if(!FACES.length) [1,2,3,4].forEach(n=>{ const im=new Image(); im.src=`faces/f${n}.webp`; FACES.push(im); }); };
   const faceOk=im=>im&&im.complete&&im.naturalWidth>0;
-  function mount(host,opt={}){ loadFaces();
+  function draw(host,opt={}){ loadFaces();
     host.innerHTML=""; host.classList.add("pen");
     const cv=document.createElement("canvas"); cv.className="pen-cv"; cv.setAttribute("aria-hidden","true"); host.appendChild(cv);
     const g=cv.getContext("2d"), LOW=lowFx();
@@ -3307,7 +3309,55 @@ const PEN=(()=>{
     return {intro,shoot:async o=>{ S.live=true; S.ff=false; try{ await shoot(o); } finally{ S.live=S.ff=false; } },reset,setTension:v=>{ S.tension=clamp(v); },get busy(){ return S.queue.length>0; },
       destroy(){ cancelAnimationFrame(raf); ro&&ro.disconnect(); }};
   }
-  return {mount,FIN};
+  /* ---- the 3D film: downloaded only when Deep Cut comes up, and only where it can run ---- */
+  const FILM=(()=>{
+    let mod=null, load=null, lvl=null, fails=0;
+    // how much this device can draw: -1 not at all, 0 light, 1 medium, 2 full
+    const level=()=>{ const T=window.__CINEMA_TEST; if(T&&T.tier!=null) return T.tier; if(lvl!=null) return lvl; lvl=-1;
+      try{ const g=document.createElement("canvas").getContext("webgl2",{failIfMajorPerformanceCaveat:true}); if(!g) return lvl;
+        const e=g.getExtension("WEBGL_debug_renderer_info"), n=String(g.getParameter(e?e.UNMASKED_RENDERER_WEBGL:g.RENDERER)); let m;
+        if(/swiftshader|llvmpipe|software|basic render/i.test(n)) lvl=-1;
+        else if(m=n.match(/adreno\D*(\d+)/i)){ const a=+m[1]; lvl=a>=725||(a>=640&&a<700)?2:a>=610?1:a>=505?0:-1; }
+        else if(m=n.match(/mali-g(\d+)/i)){ const a=+m[1]; lvl=a>=700||(a>=76&&a<100)?2:a>=57?1:0; }
+        else if(/apple|xclipse|immortalis|nvidia|geforce|radeon|amd/i.test(n)) lvl=2;
+        else lvl=/mali|powervr|videocore/i.test(n)?0:1;
+        if(g.getParameter(g.MAX_TEXTURE_SIZE)<8192||(navigator.deviceMemory||8)<=3) lvl=Math.min(lvl,0);
+        const x=g.getExtension("WEBGL_lose_context"); if(x) x.loseContext(); }catch(e){}
+      return lvl; };
+    const able=()=>fails<2&&level()>=0, on=()=>able()&&!lowFx()&&ls.get("arc-dc-look","3d")!=="light";
+    // measured while a shot plays: start one step lower for a week, or stay with the light version
+    const slow=n=>{ if(n<0) ls.set("arc-dc-look","light"); else ls.set("arc-dc-level",{n,at:Date.now()}); };
+    const cap=()=>{ const c=ls.get("arc-dc-level",null); return c&&Date.now()-c.at<7*864e5?c.n:2; };
+    const buzz=p=>{ if(UI.vibrate) try{ navigator.vibrate&&navigator.vibrate(p); }catch(e){} };
+    const ready=()=>{ if(!on()) return Promise.resolve(null); if(mod&&mod.isReady()) return Promise.resolve(mod);
+      return load=load||import("./cinema/index.js").then(m=>m.prepare({tier:Math.min(level(),cap()),muted:()=>SFX.muted,tr,buzz,tooSlow:slow}).then(()=>mod=m)).catch(e=>{ fails++; console.warn("Deep Cut 3D is not available:",e); return null; }).finally(()=>{ load=null; }); };
+    return {able,on,ready,level,up:()=>!!mod&&mod.isReady(),lost(){ fails++; },choose(v){ ls.set("arc-dc-look",v); if(v==="3d"){ fails=0; ls.set("arc-dc-level",null); } }};
+  })();
+  /* the game talks to this. While the film loads, calls wait for it; if that takes too long, this penalty is drawn instead */
+  function mount(host,opt={}){
+    if(!FILM.on()) return draw(host,opt);
+    let im=null, three=false, gone=false, tension=0; const late=new Promise(ok=>setTimeout(()=>ok(null),opt.patience||7000));
+    const use=(m,ready)=>{ if(gone) return; three=!!m; host.classList.toggle("pen3-host",three); im=m?m.attach(host,{first:opt.first,same:opt.same,lost(){ FILM.lost(); if(!gone) use(null,true); }}):draw(host,{ready}); im.setTension(tension); };
+    if(!FILM.up()) host.innerHTML=`<div class="pen3-load" aria-hidden="true"><i>⚽</i></div>`; host.classList.add("pen3-host");
+    const ready=Promise.race([FILM.ready(),late]).then(m=>use(m,!!opt.ready));
+    const light=()=>{ if(three&&lowFx()&&!gone){ im.destroy(); use(null,false); } };      // eco mode came on during the game
+    return {
+      // o.by is when the question must be up: a late start gets a shorter opening, or none
+      async intro(o={}){ await ready; if(gone) return; light(); const left=o.by?o.by-now():1e9; if(left<(three?1000:2300)) return im.reset(); await im.intro(Object.assign({fast:left<(opt.first?3300:2300)},o)); },
+      async shoot(o){ await ready; if(gone) return; light(); await im.shoot(o); },
+      reset(){ if(im&&!gone) im.reset(); },
+      setTension(v){ tension=v; if(im&&!gone) im.setTension(v); },
+      get busy(){ return !!im&&im.busy; },
+      destroy(){ if(gone) return; gone=true; if(im) im.destroy(); }
+    };
+  }
+  /* "3D" or "Light", kept on this device; hidden where only the light one can run */
+  const lookHTML=()=>FILM.able()?`<div class="field pen-look"><span>Penalty scenes</span><div class="seg" data-look>${[["3d","🎬 3D film"],["light","⚡ Light"]].map(([v,l])=>`<button type="button" data-v="${v}" aria-pressed="${(ls.get("arc-dc-look","3d")==="light"?"light":"3d")===v}">${l}</button>`).join("")}</div><p class="note pen-looknote"></p></div>`:"";
+  const lookBind=root=>{ const w=root.querySelector("[data-look]"); if(!w) return; const note=()=>{ const light=ls.get("arc-dc-look","3d")==="light"; w.nextElementSibling.textContent=lowFx()?"Eco mode or reduced motion is on, so the light version is used for now.":light?"A drawn version that is easier on the battery.":"The full stadium in 3D. If the phone gets warm, choose Light."; };
+    w.querySelectorAll("button").forEach(b=>b.onclick=()=>{ FILM.choose(b.dataset.v); w.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",String(x===b))); note(); warm(); }); note(); };
+  /* get the film ready while people are still choosing their settings */
+  const warm=()=>{ if(FILM.on()) setTimeout(()=>FILM.ready(),350); };
+  return {mount,warm,lookHTML,lookBind,FIN,FILM};
 })();
 
 /* ================= Deep Cut =================
@@ -3397,13 +3447,14 @@ const DCSolo={
       <div class="dc-ladder">${DC.TIERS.map(([n,e,p],i)=>`<span class="dc-tier t${i}">${e} ${n} <b>${p}</b></span>`).join("")}</div>
       <div class="panel"><div class="field"><span>Mode</span><div class="seg" id="dcs-m">${[["daily","📅 Today's Daily"],["free","♾️ Unlimited"]].map(([v,l])=>`<button type="button" data-v="${v}" aria-pressed="${v===cfg.mode}">${l}</button>`).join("")}</div></div>
         <div class="field"><span>Prompts</span><div class="seg" id="dcs-v">${[["classic","Classic"],["niche","Niche"]].map(([v,l])=>`<button type="button" data-v="${v}" aria-pressed="${v===cfg.level}">${l}</button>`).join("")}</div></div>
+        ${PEN.lookHTML()}
         <p class="note" id="dcs-info" style="margin:0"></p>
         <button class="btn primary go" id="dcs-go">Kick off</button></div>
       <p class="note">Classic uses big clubs and stars. Niche goes deeper: smaller clubs, old decades and famous line-ups. Playing with friends? Choose <b>Deep Cut</b> in an online room: naming someone nobody else said earns a bonus.</p>`;
     const info=()=>{ const d=done(cfg.level); q("dcs-info").textContent=cfg.mode==="daily"?(d?`Today's ${cfg.level==="niche"?"Niche":"Classic"} Daily: ${d.score} points. Come back tomorrow, or see your card.`:`Same 7 prompts for everyone today. Streak: ${streak.last&&(streak.last===day||streak.last===this.prev(day))?streak.n:0} 🔥`):`Best: ${ls.get("arc-dc-best-"+cfg.level,0)} points`;
       q("dcs-go").textContent=cfg.mode==="daily"&&d?"See today's card":"Kick off"; };
     const seg=(id,k)=>q(id).querySelectorAll("button").forEach(b=>b.onclick=()=>{ q(id).querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed","false")); b.setAttribute("aria-pressed","true"); cfg[k]=b.dataset.v; info(); });
-    seg("dcs-m","mode"); seg("dcs-v","level"); info();
+    seg("dcs-m","mode"); seg("dcs-v","level"); info(); PEN.lookBind(main); PEN.warm();
     q("dcs-go").onclick=()=>{ ls.set("arc-dc",cfg); const d=cfg.mode==="daily"&&done(cfg.level); if(d){ this.st={cfg,day,rows:d.rows,specs:d.specs,score:d.score,i:d.rows.length}; return this.summary(); } this.start(cfg); };
   },
   prev(day){ const d=new Date(day+"T12:00:00Z"); d.setUTCDate(d.getUTCDate()-1); return d.toISOString().slice(0,10); },
@@ -3417,7 +3468,7 @@ const DCSolo={
       <form class="answer" id="dcs-form" hidden><input id="dcs-in" autocomplete="off" spellcheck="false" placeholder="Name a player who fits…" aria-label="Player name"><button class="btn primary">Shoot</button></form>
       <div class="feedback" id="dcs-fb" aria-live="polite"></div>
       <div class="actions" id="dcs-act" hidden><button class="btn" id="dcs-x2"></button><button class="btn ghost" id="dcs-skip">Skip</button></div><div id="dcs-out"></div></div>`;
-    this.scene=PEN.mount(q("dcs-scene"));
+    this.scene=PEN.mount(q("dcs-scene"),{first:true});
     const x2=q("dcs-x2"), st=this.st;
     x2.onclick=()=>{ if(!st.joker||st.locked) return; st.armed=!st.armed; this.paintX2(); };
     q("dcs-form").onsubmit=e=>{ e.preventDefault(); const v=q("dcs-in").value; if(v.trim()) this.shoot(v); };
@@ -3433,7 +3484,7 @@ const DCSolo={
     q("dcs-q").innerHTML=""; q("dcs-out").innerHTML=""; q("dcs-fb").textContent=""; q("dcs-fb").className="feedback";
     q("dcs-form").hidden=true; q("dcs-act").hidden=true; q("dcs-ck").hidden=true;
     if(st.i>0) sc.reset();
-    await sc.intro({text:`${n} / ${st.specs.length}`,sub:n===st.specs.length?"LAST PENALTY":"PENALTY"});
+    const last=n===st.specs.length; await sc.intro({text:`${n} / ${st.specs.length}`,sub:last?"LAST PENALTY":"PENALTY",last});
     if(this.st!==st||S.view!=="deepcut") return;
     q("dcs-q").innerHTML=DC.card(s,st.i,st.specs.length); q("dcs-q").firstElementChild.classList.add("land"); SFX.play("go");
     q("dcs-form").hidden=false; q("dcs-act").hidden=false; q("dcs-in").disabled=false; q("dcs-in").value="";
@@ -3454,7 +3505,8 @@ const DCSolo={
     q("dcs-in").disabled=true; q("dcs-in").blur(); q("dcs-act").hidden=true; q("dcs-form").hidden=true; q("dcs-ck").hidden=true; q("dcs-ck").innerHTML="";
     const fb=q("dcs-fb"); fb.className="feedback"; fb.innerHTML=r?`<b>${E(r.p.base)}</b> steps up…`:"";
     const top=q("dcs-scene").getBoundingClientRect().top; if(top<0||top>innerHeight*.5) q("dcs-scene").scrollIntoView({behavior:"smooth",block:"start"});
-    await sc.shoot(r?{tier:r.rate.tier,sub:`+${pts}${x>1?"  ⚡×2":""}`}:{kind:how==="bus"?"bus":"saved"});
+    const film={question:DC.get(st.specs[i]).title,caption:r?`${r.p.base} steps up…`:""};
+    await sc.shoot(Object.assign(film,r?{tier:r.rate.tier,sub:`+${pts}${x>1?"  ⚡×2":""}`}:{kind:how==="bus"?"bus":"saved"}));
     if(this.st!==st||st.i!==i||!q("dcs-out")) return;
     q("dcs-score").textContent=st.score;
     if(r){ fb.className="feedback ok"; fb.innerHTML=`${DC.badge(r.rate.tier)} <b>${E(r.p.base)}</b> · #${r.rate.rank} of ${r.rate.n} by fame · +${pts}${x>1?" (⚡×2)":""}`; SFX.play("ok"); }
@@ -3499,7 +3551,8 @@ ENG.deepcut={
     arr(g.players).forEach(u=>{ const a=ans[u]; const r=a&&a.id!=null?DC.rate(s,+a.id):null;
       const uniq=!!(r&&many&&cnt[a.id]===1), pts=r?(r.pts+(uniq?20:0))*(a.x?2:1):0;
       res[u]={id:r?+a.id:null,t:r?r.tier:null,p:pts,u:uniq?1:0,x:a&&a.x?1:0}; if(pts) g.scores[u]=(g.scores[u]||0)+pts; });
-    g.res=g.res||{}; g.res["r"+g.round]=res; g.phase="results"; g.nextAt=now()+23000; await setGame(g);
+    g.res=g.res||{}; g.res["r"+g.round]=res; g.phase="results";
+    const show=Math.max(...Object.values(res).map(r=>r.t==null?8:[6.5,9,10,11.5,19.5][r.t]),8); g.nextAt=now()+Math.round(show+12)*1000; await setGame(g);      // the longest shot anyone is watching, then time to read
     const best=Object.keys(res).filter(u=>res[u].t!=null).sort((a,b)=>res[b].t-res[a].t)[0];
     if(best&&res[best].t>=3) sys(`${DC.TIERS[res[best].t][1]} ${DC.TIERS[res[best].t][0]} from ${pname(best)}: ${PLAYERS[res[best].id].base}`); },
   async next(){ const g=clone(S.game); if(g.phase!=="results") return;
@@ -3524,8 +3577,8 @@ ENG.deepcut={
         q("dco-res").innerHTML=Object.keys(res).sort((a,b)=>res[b].p-res[a].p).map(u=>{ const x=res[u];
           return `<div class="ol-brow${u===S.uid?" me":""}"><span class="ol-av">${E(pav(u))}</span><span class="nm">${E(pname(u))}${x.id!=null?` · <b>${E(PLAYERS[x.id].base)}</b>`:""}</span><span class="st">${DC.badge(x.t)}${x.u?" ✨ only one":""}${x.x?" ⚡":""}</span><b class="pts">+${x.p}</b></div>`; }).join("");
         q("dco-rev").innerHTML=DC.reveal(s,res[S.uid]&&res[S.uid].id);
-        const me0=res[S.uid]; if(me0&&q("dco-scene")){ const sc=PEN.mount(q("dco-scene"),{ready:true}); const sub=me0.t!=null?`+${me0.p}${me0.x?"  ⚡×2":""}${me0.u?"  ✨":""}`:""; const spoil=["dco-res","dco-rev"].map(q); spoil.forEach(e=>e.style.visibility="hidden");   // no scores before the ball lands
-          sc.shoot(me0.t!=null?{tier:me0.t,sub}:{kind:"saved"}).then(()=>spoil.forEach(e=>{ e.style.visibility=""; e.classList.add("dc-in"); })); }
+        const me0=res[S.uid]; if(me0&&q("dco-scene")){ const sc=this.scene=PEN.mount(q("dco-scene"),{ready:true,same:true,patience:2500}), film={question:DC.get(s).title,caption:me0.id!=null?`${PLAYERS[me0.id].base} steps up…`:""}; const sub=me0.t!=null?`+${me0.p}${me0.x?"  ⚡×2":""}${me0.u?"  ✨":""}`:""; const spoil=["dco-res","dco-rev"].map(q); spoil.forEach(e=>e.style.visibility="hidden");   // no scores before the ball lands
+          sc.shoot(Object.assign(film,me0.t!=null?{tier:me0.t,sub}:{kind:"saved"})).then(()=>spoil.forEach(e=>{ e.style.visibility=""; e.classList.add("dc-in"); })); }
         if(q("dco-next")) q("dco-next").onclick=()=>Host.run(()=>this.next());
       } return; }
     const mine=(S.answers[r]||{})[S.uid];
@@ -3535,8 +3588,8 @@ ENG.deepcut={
           <div class="actions"><button class="btn" id="dco-x2"></button></div>`:`<div class="ol-note">You'll play from the next game.</div>`}
         <div class="feedback" id="dco-fb" aria-live="polite"></div>
         <div class="section-label"><span>Answers</span><span>rarer = more points · only one to say it +20</span></div><div class="ol-board" id="dco-live"></div>`)){
-      this.armed=false; const wait=g.startsAt-now(), sc=this.scene=PEN.mount(q("dco-scene"),{ready:wait<2800});
-      if(wait>=2800) sc.intro({text:`${r+1} / ${g.total}`,sub:r+1===g.total?"LAST PENALTY":"PENALTY"});
+      this.armed=false; const wait=g.startsAt-now(), last=r+1===g.total, sc=this.scene=PEN.mount(q("dco-scene"),{ready:wait<2800,first:!r,patience:Math.max(1500,wait+4000)});
+      if(wait>=2800) sc.intro({text:`${r+1} / ${g.total}`,sub:last?"LAST PENALTY":"PENALTY",last,by:g.startsAt});
       if(q("dco-form")){ q("dco-form").onsubmit=e=>{ e.preventDefault(); const v=q("dco-in").value; if(v.trim()) this.answer(v); };
         q("dco-x2").onclick=()=>{ if(!this.jokerLeft(S.game)) return; this.armed=!this.armed; this.paintX2(); }; }
       this.clientTick();

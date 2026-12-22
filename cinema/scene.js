@@ -171,10 +171,12 @@ export class Stage{
   async shoot(o){ const kind=o.kind||['easy','wood','chip','wall','comet'][o.tier]; this.busy=true; this.tension=0; this.W.U.uWarn.value=0; this.W.power(1); this.title.hide(); this.sub=o.sub?'\u200e'+o.sub:null; this.dir=Math.random()<.5?-1:1; try{ await this['do_'+kind](); } finally { this.busy=false; } }
   say(key,cols,led){ const s=this.tr(key); this.title.show(s,this.sub,cols); this.W.say(s.replace(/!$/,'')+'!',led||cols[1]); }
   /* everything that happens when the ball is in */
-  goal(k=1,o={}){ const S=this.S, W=this.W; S.net(1); S.roar(.7+.4*k); W.U.uExcite.value=1; W.U.uFlash.value=.8+k; this.conf.fire(v(0,0,-2.6),o.cols||['#ffffff','#e11d2e','#ffd21f','#3b82f6'],.8+.25*k); if(o.shake) this.shake=Math.max(this.shake,o.shake); if(navigator.vibrate&&!o.novib) try{ navigator.vibrate(k>1?[50,30,90]:35); }catch(e){} }
+  goal(k=1,o={}){ const S=this.S, W=this.W; S.net(1); S.roar(.7+.4*k); W.U.uExcite.value=1; W.U.uFlash.value=.8+k; this.conf.fire(v(0,0,-2.6),o.cols||['#ffffff','#e11d2e','#ffd21f','#3b82f6'],.8+.25*k); if(o.shake) this.shake=Math.max(this.shake,o.shake); this.buzz(k>1?[50,30,90]:35); }
+  /* phones feel the big moments */
+  buzz(p){ if(this.opt.buzz) this.opt.buzz(p); }
   /* ball path: quadratic with bend, exact end point */
   arc(p0,p2,peak,bend){ const m=v((p0.x+p2.x)/2+bend,peak,(p0.z+p2.z)/2); return (k,out)=>{ const n=1-k; return out.set(n*n*p0.x+2*n*k*m.x+k*k*p2.x,Math.max(BR,n*n*p0.y+2*n*k*m.y+k*k*p2.y),n*n*p0.z+2*n*k*m.z+k*k*p2.z); }; }
-  hitBall(pw=1){ this.S.kick(pw); this.P.turf(this.ball.p.clone().setY(.04),(this.q.fine?26:12)*pw|0,.9+.3*pw,v(0,.3,-1)); this.shake=Math.max(this.shake,.22*pw); }
+  hitBall(pw=1){ this.S.kick(pw); this.buzz(pw>1.5?40:15); this.P.turf(this.ball.p.clone().setY(.04),(this.q.fine?26:12)*pw|0,.9+.3*pw,v(0,.3,-1)); this.shake=Math.max(this.shake,.22*pw); }
   /* scorer runs to the camera and does his thing */
   async cheer(style,D){ const A=this.A, s=-(Math.sign(this.ball.p.x)||this.dir), W=this.W; this.setFace(A,{mouth:.85,brows:.9}); this.slowTo=1; this.S.slow(false); this.focus={at:3,pad:1.0,range:11,blur:.014}; A.u.uWind.value=1; this.close=.8;
     const x=s*1.5, z=7.4; if(style==='run'||style==='plane'){ const sp=style==='run'?3.4:3.0; A.act((p,t)=>{ this.mv.get('run',t,p); p.p.x=p.p.z=0; const w=style==='run'?null:POSE.wide; if(w) p.mixPart(w,.92,0,4); else { const c=Math.max(0,Math.sin(t*5.2)); tmpR.copy(POSE.fist); p.mixPart(tmpR,.55+.4*c,2,4); } if(style==='plane'){ const r=Math.sin(t*2.6)*.30; p.q[1].premultiply(new Q().setFromAxisAngle(a1.set(0,0,1),r)); for(let i=0;i<4;i++) p.d[i].applyAxisAngle(a1.set(0,0,1),r); } p.turn(0,x+Math.sin(t*1.3)*.25,z+sp*t); },0); this.shot((t)=>{ const f=A.pose.p; const p=v(f.x-.55*s+.15*Math.sin(t),1.30-.12*Math.sin(t*.8),f.z+3.05), l=v(f.x-.10*s,1.38,f.z); this.frame(p,l,1.25,1.95,.05*s*Math.sin(t*1.1)); this.focus.at=p.distanceTo(l); A.look=this.C.position; }); }
