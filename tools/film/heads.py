@@ -1,5 +1,5 @@
 """Step 2 of the 3D heads: a texture (front + generated back of the head) and a relief map for each portrait, written to faces/.
-Usage: python heads.py <folder with portraits>   (after landmarks.py, from the same folder)"""
+Usage: python heads.py <folder with portraits> [numbers]   (after landmarks.py, from the same folder)"""
 import cv2, numpy as np, json, base64, sys, os
 from scipy.interpolate import RBFInterpolator
 from scipy.ndimage import gaussian_filter1d
@@ -7,6 +7,7 @@ D=sys.argv[1].rstrip('/')+'/'; OUT=os.path.join(os.path.dirname(os.path.abspath(
 TW,TH=416,512              # front tile
 NA,NR=96,24                # contour samples, rings
 GLASS={1,3}
+WHO=[int(x) for x in sys.argv[2:]] or [1,2,3,4]          # which portraits to (re)build
 rng=np.random.default_rng(7)
 def box(a,r): return cv2.blur(a,(2*r+1,2*r+1),borderType=cv2.BORDER_REFLECT)
 def guided(I,p,r,eps):
@@ -18,8 +19,8 @@ def bleed(img,mask,it=9):
         s=2**k*1.2; bf=cv2.GaussianBlur(f,(0,0),s); bw=cv2.GaussianBlur(w,(0,0),s); need=W<.999; add=(bf/np.maximum(bw,1e-5)[...,None]); g=np.clip(bw*8,0,1)*(1-W)
         out+=add*g[...,None]; W+=g
     return out/np.maximum(W,1e-4)[...,None]
-out={}; tiles=[]
-for n in (1,2,3,4):
+out=json.load(open(OUT+'/heads.json')) if len(WHO)<4 else {}; tiles=[]
+for n in WHO:
     im=cv2.imdecode(np.fromfile(D+f'{n}.webp',np.uint8),1); H,Wd=im.shape[:2]; lm=np.load(f'model/lm{n}.npy').astype(np.float64); seg=np.load(f'model/seg{n}.npy').astype(np.float32)
     head=seg[1]+seg[3]+seg[5]*.9; m=(head>.5).astype(np.uint8); nl,lb,st,_=cv2.connectedComponentsWithStats(m); cx,cy=lm[1,:2].astype(int); m=(lb==lb[cy,cx])
     ang=np.arctan2(lm[263,1]-lm[33,1],lm[263,0]-lm[33,0]); c,s=np.cos(-ang),np.sin(-ang); R=np.array([[c,-s],[s,c]])
@@ -83,10 +84,10 @@ for n in (1,2,3,4):
     U=lambda i:[round(float(L[i,0]/TW),4),round(float(L[i,1]/TH),4)]
     up_=[78,191,80,81,82,13,312,311,310,415,308]; lo_=[78,95,88,178,87,14,317,402,318,324,308]; pts=(L[up_,:2]*(0 if n==3 else .5)+L[lo_,:2]*(1 if n==3 else .5)); q=np.polyfit(pts[:,0]/TW,pts[:,1]/TH,2)
     z16=np.round(np.concatenate([[zc],zz.ravel()])*8000).astype('<i2'); hx=lambda c:'#%02x%02x%02x'%tuple(int(v) for v in c[::-1])
-    out[n]=dict(c=[round(float(C[0]/TW),4),round(float(C[1]/TH),4)],h=round(float(Hh/TH),4),R=[round(float(v/Hh),4) for v in Rc],S=[round(float(v/Hh),4) for v in Rs],z=base64.b64encode(z16.tobytes()).decode(),lip=[round(float(v),4) for v in q],mouth=[U(61),U(291),U(152)],eye=[[U(33),U(159),U(133),U(145)],[U(362),U(386),U(263),U(374)]],iris=[U(468)+[round(float(abs(L[471,0]-L[469,0])/2/TW),4)],U(473)+[round(float(abs(L[476,0]-L[474,0])/2/TW),4)]],brow=[[U(105),U(107)],[U(334),U(336)]],skin=hx(sc),hair=hx(hc),g=int(n in GLASS),t=int(n==3))
+    out[str(n)]=dict(c=[round(float(C[0]/TW),4),round(float(C[1]/TH),4)],h=round(float(Hh/TH),4),R=[round(float(v/Hh),4) for v in Rc],S=[round(float(v/Hh),4) for v in Rs],z=base64.b64encode(z16.tobytes()).decode(),lip=[round(float(v),4) for v in q],mouth=[U(61),U(291),U(152)],eye=[[U(33),U(159),U(133),U(145)],[U(362),U(386),U(263),U(374)]],iris=[U(468)+[round(float(abs(L[471,0]-L[469,0])/2/TW),4)],U(473)+[round(float(abs(L[476,0]-L[474,0])/2/TW),4)]],brow=[[U(105),U(107)],[U(334),U(336)]],skin=hx(sc),hair=hx(hc),g=int(n in GLASS),t=int(n==3))
     v=at.copy(); pc=(C+Rc[:,None]*dr).astype(int); cv2.polylines(v,[pc],True,(0,255,0),1); cv2.polylines(v,[(C+Rs[:,None]*dr).astype(int)],True,(255,120,0),1)
     dm=np.zeros((TH,TW,3),np.uint8); zz8=np.clip((zz+.1)/.75*255,0,255); 
     for i in range(NR):
         for j in range(NA): cv2.circle(dm,tuple(ring[i,j].astype(int)),4,(int(zz8[i,j]),)*3,-1)
-    tiles.append(np.vstack([v,np.hstack([dm,np.zeros((TH,TW//2,3),np.uint8)])])); print(n,'scale %.2f'%S,'skin',out[n]['skin'],'hair',out[n]['hair'],'depth %.2f..%.2f'%(zz.min(),zz.max()),'tris',2*NR*NA)
+    tiles.append(np.vstack([v,np.hstack([dm,np.zeros((TH,TW//2,3),np.uint8)])])); print(n,'scale %.2f'%S,'skin',out[str(n)]['skin'],'hair',out[str(n)]['hair'],'depth %.2f..%.2f'%(zz.min(),zz.max()),'tris',2*NR*NA)
 json.dump(out,open(OUT+'/heads.json','w'),separators=(',',':'))
