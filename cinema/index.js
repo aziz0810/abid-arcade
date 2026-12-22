@@ -13,7 +13,7 @@ const TIERS=[ // 0 light, 1 medium, 2 full
 const TEST=()=>window.__CINEMA_TEST||null, pause=ms=>new Promise(r=>setTimeout(r,ms));
 
 let stage=null, canvas=null, box=null, owner=null, building=null, raf=0, last=0, scale=1, need=true, sleepT=0, assets=null, cine=null, ro=null, io=null, seen=true, wasMuted=null, warm=0, away=0;
-const M={n:0,sum:0,good:0,bad:0,limit:25,was:0,back:1};
+const M={};
 
 async function getAssets(){ const L=new THREE.TextureLoader(), base=new URL('../',import.meta.url).href; const tex=n=>L.loadAsync(base+`faces/h${n}.webp`).then(t=>{ t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=8; return t; }).catch(()=>null);
   const [mv,data,...t]=await Promise.all([fetch(base+'cinema/moves.bin').then(r=>{ if(!r.ok) throw new Error('moves'); return r.arrayBuffer(); }),fetch(base+'faces/heads.json').then(r=>{ if(!r.ok) throw new Error('heads'); return r.json(); }),tex(1),tex(2),tex(3),tex(4)]);
@@ -22,35 +22,43 @@ async function getAssets(){ const L=new THREE.TextureLoader(), base=new URL('../
 /* build the engine once; safe to call early and often */
 export const isReady=()=>!!stage;
 export function prepare(opt={}){ if(stage) return Promise.resolve(); if(building) return building; const quick=!!TEST();
-  building=(async()=>{ const level=TEST()?.tier??opt.tier??1; assets=assets||await getAssets(); canvas=document.createElement('canvas'); canvas.className='pen3-cv'; canvas.setAttribute('aria-hidden','true'); box=document.createElement('div'); box.className='pen3'; box.appendChild(canvas); const q=Object.assign({level,debug:quick},TIERS[level]);
-    const s=new Stage(canvas,q,assets,opt); s.size(360,240,1); canvas.addEventListener('webglcontextlost',e=>{ e.preventDefault(); if(stage!==s) return; const o=owner; kill(); if(o&&o.lost) o.lost(); });
+  let made=null; building=(async()=>{ const level=TEST()?.tier??opt.tier??1; assets=assets||await getAssets(); canvas=document.createElement('canvas'); canvas.className='pen3-cv'; canvas.setAttribute('aria-hidden','true'); box=document.createElement('div'); box.className='pen3'; box.appendChild(canvas); const q=Object.assign({level,debug:quick},TIERS[level]);
+    const s=made=new Stage(canvas,q,assets,opt); s.size(360,240,1); canvas.addEventListener('webglcontextlost',e=>{ e.preventDefault(); if(stage!==s) return; const o=owner; kill(); if(o&&o.lost) o.lost(); });
     for(let i=0;i<q.men;i++){ s.extra(i).group.visible=false; if(i%3===2&&!quick) await pause(0); }
     // draw everything once now, so nothing stutters the first time it appears
     const r=s.film.r; r.setRenderTarget(s.film.main); if(!quick&&r.compileAsync) await Promise.race([r.compileAsync(s.scene,s.C).catch(()=>{}),pause(4000)]); s.textures().forEach(t=>r.initTexture(t)); if(!quick) await pause(0);
-    s.pool.forEach(p=>{ p.act(s.hold(p.pose,0,-3,0),0); p.update(.01); p.group.visible=true; }); s.step(.016); s.render(); s.pool.forEach(p=>{ p.group.visible=false; });
-    if(window.ResizeObserver){ ro=new ResizeObserver(()=>{ need=true; }); ro.observe(box); } if(window.IntersectionObserver){ io=new IntersectionObserver(l=>{ seen=l[l.length-1].isIntersecting; }); io.observe(box); } stage=s; scale=1; Object.assign(M,{n:0,sum:0,good:0,bad:0,limit:25,was:0,back:1}); rest(180e3); })();
-  return building=building.then(()=>{ building=null; },e=>{ building=null; if(!stage){ box=canvas=null; } throw e; }); }
+    s.pool.forEach(p=>{ p.act(s.hold(p.pose,0,-3,0),0); p.update(.01); p.group.visible=true; }); s.step(.016); s.render(); s.pool.forEach(p=>{ p.group.visible=false; }); check(s);
+    if(window.ResizeObserver){ ro=new ResizeObserver(()=>{ need=true; }); ro.observe(box); } if(window.IntersectionObserver){ io=new IntersectionObserver(l=>{ seen=l[l.length-1].isIntersecting; }); io.observe(box); } stage=s; scale=1; Object.assign(M,{n:0,sum:0,good:0,bad:0,limit:level?25:36,was:0,back:1,up:0,out:false}); /* the weakest phones aim for 30 a second and a sharper picture */ rest(180e3); })();
+  return building=building.then(()=>{ building=null; },e=>{ building=null; if(!stage){ if(made) try{ made.dispose(); }catch(x){} box=canvas=null; } throw e; }); }
+/* phones differ: every effect has to compile, and there has to be something in the picture. If not, the game draws its light version */
+function check(s){ const r=s.film.r, g=r.getContext(); s.focus={at:5,pad:1,range:9,blur:.01}; s.views=[{scene:s.scene,camera:s.vs[0].c},{scene:s.scene,camera:s.vs[1].c,mask:[.13,-.13]}]; s.step(.016); s.render(); s.views=s.focus=null;
+  const bad=r.info.programs.filter(p=>!g.getProgramParameter(p.program,g.LINK_STATUS)); if(bad.length) throw new Error(bad.length+' effects do not compile: '+String(g.getProgramInfoLog(bad[0].program)).slice(0,300));
+  const px=new Uint8Array(1024), seen=()=>{ s.step(.016); s.render(); const w=g.drawingBufferWidth, h=g.drawingBufferHeight; let hi=0; for(const [x,y] of [[.2,.62],[.5,.62],[.75,.62],[.5,.3],[.5,.85]]){ g.readPixels(x*w|0,y*h|0,16,16,g.RGBA,g.UNSIGNED_BYTE,px); for(let i=0;i<1024;i++) if((i&3)<3&&px[i]>hi) hi=px[i]; } return hi>40; };
+  if(seen()) return; if(s.q.msaa){ s.q.msaa=0; s.film.free(); s.film.w=0; s.size(361,240,1); if(seen()) return; } throw new Error('the picture stays black'); }
 
 const rest=ms=>{ clearTimeout(sleepT); sleepT=setTimeout(()=>{ if(!owner) kill(); },ms); };
 function kill(){ cancelAnimationFrame(raf); raf=0; clearTimeout(sleepT); closeCinema(true); if(ro){ ro.disconnect(); ro=null; } if(io){ io.disconnect(); io=null; } seen=true; const s=stage; stage=null; if(s) try{ s.dispose(); }catch(e){} if(box) box.remove(); box=canvas=null; owner=null; assets=null; }
 
 /* ---------- the loop ---------- */
 function fit(){ need=false; if(!stage||!box||!box.isConnected) return; const w=box.clientWidth, h=box.clientHeight; if(w<8||h<8){ need=true; return; } const d=Math.min(stage.q.dpr,window.devicePixelRatio||1), px=w*h*d*d, k=px>stage.q.px?Math.sqrt(stage.q.px/px):1; stage.size(w,h,d*k*scale); }
-function frame(now){ raf=requestAnimationFrame(frame); if(!stage||!owner) return; const host=owner.host, el=now-last;
+function frame(now){ raf=requestAnimationFrame(frame); tick(now).catch(e=>{ console.warn('Deep Cut 3D stopped:',e); const o=owner; kill(); if(o&&o.lost) o.lost(); }); }
+async function tick(now){ if(!stage||!owner) return; const me=owner, host=me.host, el=now-last;
   if(!host.isConnected){ release(owner); return; }                                  // the page moved on
   if(document.hidden){ last=now; return; }
   if(!host.offsetParent){ last=now; away=away||now; if(cine) closeCinema(true); if(stage.waits.length&&stage.busy){ stage.cancel(); stage.busy=false; } if(now-away>400) stage.S.quiet(); if(now-away>25e3){ const o=owner; kill(); if(o.asleep) o.asleep(); } return; }       // another screen of the site is showing: stop, and free the memory if nobody comes back
   if(away){ away=0; stage.S.crowd(.6); }
+  if(el<10.5) return;                                                                // 60 a second is plenty on a 120 Hz screen
   if(!stage.busy&&(el<30||!seen||(owner.sleepAt&&now>owner.sleepAt&&!need))){ if(!seen) last=now; return; }       // half speed while people think, nothing while it's off the screen, a still picture once it's over
   last=now; const mu=stage.opt.muted(); if(mu!==wasMuted){ wasMuted=mu; stage.S.mute(); if(!mu) stage.S.crowd(.9); }
-  const dt=Math.min(.05,el/1000), n=owner.ff?6:1; if(need) fit(); for(let i=0;i<n;i++) stage.step(dt); if(!TEST()?.blind) stage.render(); adapt(el); }
+  const t=Math.min(.25,el/1000), k=Math.ceil(t/.034), n=k*(me.ff?6:1); if(need) fit(); for(let i=0;i<n;i++){ stage.step(t/k); if(n>1){ for(let j=0;j<4;j++) await 0; if(!stage||owner!==me) return; } }       // several steps in one frame: the script gets its turn in between
+  if(!TEST()?.blind) stage.render(); adapt(el); }
 /* measured frame times decide how sharp the picture is */
-function adapt(el){ if(TEST()||!stage.busy||el>250) return; warm+=el; if(warm<900) return; M.n++; M.sum+=el; if(M.n<24) return; const avg=M.sum/M.n; M.n=M.sum=0;
-  if(avg<21){ if(++M.good>=14&&scale<1&&!stage.trim){ M.good=0; M.was=0; scale=Math.min(1,scale*1.15); need=true; } return; } M.good=0; if(avg<M.limit) return;
+function adapt(el,sim){ if((TEST()&&!sim)||!stage.busy||el>250) return; warm+=el; if(warm<900) return; M.n++; M.sum+=el; if(M.n<24) return; const avg=M.sum/M.n; M.n=M.sum=0;
+  if(avg<21){ if(++M.good>=14&&scale<1&&M.up<5){ M.good=0; M.was=0; M.up++; scale=Math.min(1,scale*1.15); need=true; } return; } M.good=0; if(avg<M.limit) return;
   if(M.was&&avg>M.was*.9&&avg<36){ M.limit=38; M.was=0; scale=M.back; need=true; return; }                 // smaller but no faster: the phone itself is held at 30 frames
   if(scale>.56){ M.was=avg; M.back=scale; scale=Math.max(.55,scale*.8); need=true; }
-  else if(!stage.trim){ stage.trim=true; stage.q.dof=false; stage.film.free(); stage.film.w=0; need=true; stage.opt.tooSlow&&stage.opt.tooSlow(stage.q.level-1); }
-  else if(avg>60&&++M.bad===3) stage.opt.tooSlow&&stage.opt.tooSlow(-1); }
+  else if(!stage.trim){ stage.trim=true; stage.q.dof=false; stage.film.free(); stage.film.w=0; need=true; }
+  else { const lv=stage.q.level, tell=n=>stage.opt.tooSlow&&stage.opt.tooSlow(n); if(++M.bad===2&&lv>0) tell(lv-1); if(M.bad>=4&&avg>55&&!M.out){ M.out=true; tell(lv>0?0:-1); } } }
 document.addEventListener('visibilitychange',()=>{ const c=stage&&stage.S.c; if(c&&c.state!=='closed') (document.hidden?c.suspend():c.resume()).catch(()=>{}); });
 
 /* ---------- cinema view ---------- */
@@ -74,4 +82,4 @@ export function attach(host,opt={}){ clearTimeout(sleepT); closeCinema(true); if
     get busy(){ return !me.gone&&!!stage&&stage.busy; },
     destroy(){ release(me); },
   }; }
-export const debug={get stage(){ return stage; },kill,fit,get scale(){ return scale; },get cine(){ return cine; },get owner(){ return owner; }};
+export const debug={get stage(){ return stage; },kill,fit,get scale(){ return scale; },get cine(){ return cine; },get owner(){ return owner; },sim:el=>adapt(el,true)};

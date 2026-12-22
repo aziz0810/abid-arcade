@@ -3346,7 +3346,7 @@ const PEN=(()=>{
     return {
       // o.by is when the question must be up: a late start gets a shorter opening, or none
       async intro(o={}){ await ready; if(gone) return; light(); const left=o.by?o.by-now():1e9; if(left<(three?1000:2300)) return im.reset(); await im.intro(Object.assign({fast:left<(opt.first?3300:2300)},o)); },
-      async shoot(o){ await ready; if(gone) return; light(); await im.shoot(o); },
+      async shoot(o){ await ready; if(gone) return; light(); let stuck=0; await Promise.race([im.shoot(o),new Promise(ok=>{ stuck=setTimeout(ok,45000); })]); clearTimeout(stuck); },      // whatever happens, the game goes on
       reset(){ if(im&&!gone) im.reset(); },
       setTension(v){ tension=v; if(im&&!gone) im.setTension(v); },
       get busy(){ return !!im&&im.busy; },

@@ -65,7 +65,7 @@ export class Stage{
   /* ---------- camera ---------- */
   shot(fn,cut=true){ this.cam=fn; this.camT=this.T; this.dirty=true; if(cut) this.cutNow=true; }
   /* from p, look at l, and make sure w by h metres around l fit the frame */
-  frame(p,l,w,h,roll=0){ this.C.position.copy(p); this.look.copy(l); this.roll=roll; const d=Math.max(.2,p.distanceTo(l)); this.C.fov=clamp(2*Math.atan(Math.max(h/2,w/2/this.asp)/d)/rad,7,104); }
+  frame(p,l,w,h,roll=0){ if(this.asp>1.2) h*=1+.30*this.film.U.uBars.value; /* room for the black bars */ this.C.position.copy(p); this.look.copy(l); this.roll=roll; const d=Math.max(.2,p.distanceTo(l)); this.C.fov=clamp(2*Math.atan(Math.max(h/2,w/2/this.asp)/d)/rad,7,104); }
   aim(p,l,fov,roll=0){ this.C.position.copy(p); this.look.copy(l); this.roll=roll; const t=Math.tan(fov*rad/2); this.C.fov=clamp(2*Math.atan(this.asp<1?t/this.asp:t)/rad,7,110); }
   /* smooth version for chasing */
   chase(p,l,w,h,dt,kp=6,kl=9,roll=0){ if(this.cutNow){ this.cp=p.clone(); this.cl=l.clone(); this.cf=null; this.cutNow=false; } this.cp.lerp(p,1-Math.exp(-kp*dt)); this.cl.lerp(l,1-Math.exp(-kl*dt)); this.frame(this.cp,this.cl,w,h,roll); }
