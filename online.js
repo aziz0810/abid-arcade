@@ -488,6 +488,7 @@ function skel(st,key,html){ if(st.dataset.key!==key){ st.dataset.key=key; st.inn
 const LBL={mode:"Mode",secs:"Time",cpus:"Computer players",level:"Difficulty",era:"Era",hand:"Cards each",rounds:"Rounds",scoring:"Scoring",theme:"Theme"};
 const LBL_GAME={close:{secs:"Time per turn (team mode)",level:"Secret player from"},linkup:{level:"CPU strength"},whoami:{secs:"Clue speed",level:"Mystery player from"},career:{secs:"Club speed",level:"Mystery player from"},worldcup:{secs:"Match length"},combo:{size:"Clubs in the combo",secs:"Answer time"},xi:{rounds:"Matches",pool:"Line-ups from"},degrees:{links:"Distance",level:"Players"},deepcut:{level:"Prompts",rounds:"Prompts per game",secs:"Answer time"}};
 const setLabel=(game,k)=>(LBL_GAME[game]&&LBL_GAME[game][k])||LBL[k]||k;
+let lobbyFilm="";
 function renderLobby(st){
   const m=S.meta, g=GAMES[m.game], host=S.host;
   const fresh=skel(st,"lobby-"+host,`<div id="ol-champ"></div><div class="panel ol-lobby">
@@ -501,6 +502,7 @@ function renderLobby(st){
     <div class="ol-startbar${host?"":" guest"}" id="ol-start"></div>`);
   q("ol-hostlbl").textContent=host?"You're the host":"Host: "+pname(m.host);
   st.querySelectorAll("#ol-lg button").forEach(b=>{ b.setAttribute("aria-pressed",String(b.dataset.g===m.game)); if(fresh&&host) b.onclick=()=>S.net.update(R("meta"),{game:b.dataset.g,settings:clone(GAMES[b.dataset.g].def)}); });
+  if(m.game==="deepcut"&&lobbyFilm!==S.code) PEN.warm(); lobbyFilm=m.game==="deepcut"?S.code:"";       // the 3D film loads while people are still joining
   paintChosen("ol-lg",m.game); if(q("ol-roomsum")) q("ol-roomsum").textContent=visTag();
   const sets=q("ol-sets"); const cur=m.settings||g.def;
   const setsKey=JSON.stringify([m.game,cur,host]);
@@ -3284,7 +3286,7 @@ const PEN=(()=>{
     let raf=0, last=performance.now(), skip=false;
     function frame(now){
       if(!cv.isConnected){ cancelAnimationFrame(raf); ro&&ro.disconnect(); return; }
-      raf=requestAnimationFrame(frame); if(LOW&&(skip=!skip)) return;
+      raf=requestAnimationFrame(frame); if(!host.offsetParent){ last=now; return; } if(LOW&&(skip=!skip)) return;
       const rdt=Math.min(.05,(now-last)/1000); last=now; const dt=rdt*(S.ff?6:S.slow); S.T+=dt; step(dt);
       if(S.slow<1&&!S.queue.length) S.slow=1; if(S.slow<1) S.letter=Math.min(1,S.letter+rdt*4); else S.letter=Math.max(0,S.letter-rdt*3);
       S.flash=Math.max(0,S.flash-rdt*1.8); S.shake*=Math.pow(.02,rdt);
@@ -3336,8 +3338,8 @@ const PEN=(()=>{
   /* the game talks to this. While the film loads, calls wait for it; if that takes too long, this penalty is drawn instead */
   function mount(host,opt={}){
     if(!FILM.on()) return draw(host,opt);
-    let im=null, three=false, gone=false, tension=0; const late=new Promise(ok=>setTimeout(()=>ok(null),opt.patience||7000));
-    const use=(m,ready)=>{ if(gone) return; three=!!m; host.classList.toggle("pen3-host",three); im=m?m.attach(host,{first:opt.first,same:opt.same,lost(){ FILM.lost(); if(!gone) use(null,true); }}):draw(host,{ready}); im.setTension(tension); };
+    let im=null, three=false, gone=false, tension=0; const late=new Promise(ok=>setTimeout(()=>ok(null),opt.patience||5500));
+    const use=(m,ready)=>{ if(gone) return; three=!!m; host.classList.toggle("pen3-host",three); im=m?m.attach(host,{first:opt.first,same:opt.same,lost(){ FILM.lost(); if(!gone) use(null,true); },asleep(){ if(!gone) use(null,true); }}):draw(host,{ready}); im.setTension(tension); };
     if(!FILM.up()) host.innerHTML=`<div class="pen3-load" aria-hidden="true"><i>⚽</i></div>`; host.classList.add("pen3-host");
     const ready=Promise.race([FILM.ready(),late]).then(m=>use(m,!!opt.ready));
     const light=()=>{ if(three&&lowFx()&&!gone){ im.destroy(); use(null,false); } };      // eco mode came on during the game
@@ -3485,7 +3487,7 @@ const DCSolo={
     q("dcs-form").hidden=true; q("dcs-act").hidden=true; q("dcs-ck").hidden=true;
     if(st.i>0) sc.reset();
     const last=n===st.specs.length; await sc.intro({text:`${n} / ${st.specs.length}`,sub:last?"LAST PENALTY":"PENALTY",last});
-    if(this.st!==st||S.view!=="deepcut") return;
+    if(this.st!==st||S.view!=="deepcut"||this.scene!==sc||!q("dcs-q")) return;
     q("dcs-q").innerHTML=DC.card(s,st.i,st.specs.length); q("dcs-q").firstElementChild.classList.add("land"); SFX.play("go");
     q("dcs-form").hidden=false; q("dcs-act").hidden=false; q("dcs-in").disabled=false; q("dcs-in").value="";
     st.locked=false; st.end=now()+25000; this.paintX2(); q("dcs-skip").disabled=false;
